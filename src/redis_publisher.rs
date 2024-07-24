@@ -79,8 +79,11 @@ impl RedisPublisher {
             };
 
             let mut pubsub_con = con.into_pubsub();
-            pubsub_con.subscribe("SUBSCRIBED_TOPIC").await.unwrap();
-            pubsub_con.subscribe("UNSUBSCRIBED_TOPIC").await.unwrap();
+            pubsub_con.subscribe("TOPIC_LIST").await.unwrap();
+            pubsub_con
+                .subscribe("UNSUBSCRIBE_TOPIC_LIST")
+                .await
+                .unwrap();
 
             let mut stream = pubsub_con.on_message();
             while let Some(msg) = stream.next().await {

@@ -119,7 +119,7 @@ async fn read_from_stream(
     loop {
         match con_be
             .xread_options(
-                &[stream_key.clone()],
+                &[stream_key],
                 &[last_id.clone()],
                 &redis::streams::StreamReadOptions::default()
                     .count(n_msg)
@@ -377,7 +377,7 @@ async fn retrieve_market_cache(
                 Ok(market_cache) => Some(market_cache),
                 Err(e) => {
                     eprintln!("Error deserializing market cache: {:?}", e);
-                    eprintln!("Data: {:?}", serialized);
+                    eprintln!("Data: {}", serialized);
                     panic!("Exiting..");
                     // None
                 }
