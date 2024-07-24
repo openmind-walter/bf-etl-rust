@@ -68,11 +68,55 @@ impl RedisPublisher {
     fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
         let redis_fe = self.redis_fe.clone();
         tokio::spawn(async move {
+            // Get a multiplexed connection
+            let con_fe = match redis_fe.get_multiplexed_async_connection().await {
+                Ok(con) => Arc::new(Mutex::new(con)), // Use Arc and Mutex for shared access
+                Err(e) => {
+                    panic!("Failed to get Redis connection: {}", e);
+                }
+            };
+
+            // Clone the connection for further use
+            let con_fe_clone = con_fe.clone();
+
+            // Retrieve a value from Redis of current subscribed
+            let market_ids: Option<String> = {
+                let mut con_fe_lock = con_fe_clone.lock().await;
+                let result: redis::RedisResult<Option<String>> =
+                    con_fe_lock.get("SUBSCRIBED_TOPICS").await;
+                match result {
+                    Ok(value) => value, // This will be Some(String) if found, None otherwise
+                    Err(e) => {
+                        eprintln!("Failed to get value from Redis: {}", e);
+                        None // Return None if there was an error
+                    }
+                }
+            };
+            if !market_ids.is_none() {
+                let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+                let vec: Vec<String> = market_ids
+                    .unwrap()
+                    .split(',')
+                    .map(|s| s.to_string())
+                    .collect();
+                for market_id in vec {
+                    subscribed_market_ids.insert(market_id);
+                }
+                println!("Current Topics {:?}", &subscribed_market_ids);
+            }
+            drop(con_fe);
+            // match redis_fe.get_async_connection().await {
+            //     Ok(mut con_fe) => {
+            //         let comma_separated_keys = con_fe.get::<String>("SUBSCRIBED_TOPICS");
+            //     }
+            //     Err(e) => {
+            //         panic!("[Failed] Redis Store SUBSCRIBED_TOPICS {}", e);
+            //     }
+            // }
             let con = match redis_fe.get_async_connection().await {
                 Ok(con) => con,
                 Err(e) => {
-                    eprintln!("Failed to get Redis connection: {}", e);
-                    process::exit(1); // Exit on error
+                    panic!("Failed to get Redis connection: {}", e);
                 }
             };
 
