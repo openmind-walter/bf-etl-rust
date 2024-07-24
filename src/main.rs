@@ -37,6 +37,7 @@ async fn main() {
 
     let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
+    let stream_key = env::var("STREAM_NAME").expect("STREAM_NAME not set");
 
     let redis_be = RedisClient::open(redis_be_url).expect("Invalid Redis BE URL");
     let redis_fe = RedisClient::open(redis_fe_url).expect("Invalid Redis FE URL");
@@ -67,7 +68,7 @@ async fn main() {
     //     }
     // });
 
-    read_from_stream(redis_be, redis_fe, local_cache).await;
+    read_from_stream(&stream_key, redis_be, redis_fe, local_cache).await;
 
     // Wait for the sync task to complete
     sync_task.await.expect("Sync task failed");
@@ -76,6 +77,7 @@ async fn main() {
 }
 
 async fn read_from_stream(
+    stream_key: &str,
     redis_be: RedisClient,
     redis_fe: RedisClient,
     local_cache: Arc<Mutex<LocalCache>>,
@@ -97,12 +99,11 @@ async fn read_from_stream(
         .await
         .expect("Failed to connect to Redis FE");
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
-    let redis_publisher = RedisPublisher::new(redis_fe_con);
+    let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe);
 
     // Stream details
-    let stream_key = "bf_test_v2";
-    let group_name = "tgrp";
-    let consumer_name = "consumer1";
+    // let group_name = "tgrp";
+    // let consumer_name = "consumer1";
 
     // let created: Result<(), _> = con_be
     //     .xgroup_create_mkstream(stream_key, group_name, "0-0")
@@ -118,11 +119,11 @@ async fn read_from_stream(
     loop {
         match con_be
             .xread_options(
-                &[stream_key],
+                &[stream_key.clone()],
                 &[last_id.clone()],
                 &redis::streams::StreamReadOptions::default()
                     .count(n_msg)
-                    .block(100), //.group(group_name, consumer_name),
+                    .block(5000), //.group(group_name, consumer_name),
             )
             .await
         {
@@ -133,7 +134,7 @@ async fn read_from_stream(
                     &mut con_be,
                     local_cache.clone(),
                     &stream_key,
-                    &group_name,
+                    // &group_name,
                     redis_publisher.clone(), // &consumer_name,
                 )
                 .await;
@@ -212,7 +213,7 @@ async fn handle_stream_result(
     con_be: &mut MultiplexedConnection,
     local_cache: Arc<Mutex<LocalCache>>,
     stream_key: &str,
-    group_name: &str,
+    // group_name: &str,
     redis_publisher: RedisPublisher,
     // consumer_name: &str,
 ) -> usize {

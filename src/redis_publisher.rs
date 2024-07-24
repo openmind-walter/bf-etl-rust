@@ -1,21 +1,34 @@
 use redis::aio::MultiplexedConnection;
-use redis::AsyncCommands;
+use redis::{AsyncCommands, Client, Connection};
+use std::collections::HashSet;
+use std::process;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
+// use tokio::task;
 use tokio_retry::strategy::{jitter, ExponentialBackoff};
 use tokio_retry::Retry;
-
+use tokio_stream::StreamExt;
+// use tokio_retry::{strategy::ExponentialBackoff, Retry};
 #[derive(Clone)]
 pub struct RedisPublisher {
     con_fe: Arc<Mutex<MultiplexedConnection>>,
     sender: mpsc::Sender<(String, String)>,
+    subscribed_market_ids: Arc<Mutex<HashSet<String>>>,
+    redis_fe: Client,
 }
 
 impl RedisPublisher {
-    pub fn new(con_fe: Arc<Mutex<MultiplexedConnection>>) -> Self {
+    pub fn new(con_fe: Arc<Mutex<MultiplexedConnection>>, redis_fe: Client) -> Self {
         let (sender, receiver) = mpsc::channel(100);
-        let publisher = RedisPublisher { con_fe, sender };
+        let subscribed_market_ids = Arc::new(Mutex::new(HashSet::new()));
+        let publisher = RedisPublisher {
+            con_fe,
+            sender,
+            subscribed_market_ids: subscribed_market_ids.clone(),
+            redis_fe,
+        };
         publisher.start_publisher_task(receiver);
+        publisher.start_subscription_task(subscribed_market_ids);
         publisher
     }
 
@@ -24,6 +37,7 @@ impl RedisPublisher {
         tokio::spawn(async move {
             while let Some((market_id, message)) = receiver.recv().await {
                 let con_fe = con_fe.clone();
+
                 let retry_strategy = ExponentialBackoff::from_millis(1000)
                     .map(jitter) // Add jitter to delays
                     .take(5); // Number of retries
@@ -53,9 +67,55 @@ impl RedisPublisher {
         });
     }
 
+    fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
+        let redis_fe = self.redis_fe.clone();
+        tokio::spawn(async move {
+            let con = match redis_fe.get_async_connection().await {
+                Ok(con) => con,
+                Err(e) => {
+                    eprintln!("Failed to get Redis connection: {}", e);
+                    process::exit(1); // Exit on error
+                }
+            };
+
+            let mut pubsub_con = con.into_pubsub();
+            pubsub_con.subscribe("SUBSCRIBED_TOPIC").await.unwrap();
+            pubsub_con.subscribe("UNSUBSCRIBED_TOPIC").await.unwrap();
+
+            let mut stream = pubsub_con.on_message();
+            while let Some(msg) = stream.next().await {
+                let topic = msg.get_channel_name();
+                let market_id: String = msg.get_payload().unwrap();
+                let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+
+                match topic {
+                    "SUBSCRIBED_TOPIC" => {
+                        subscribed_market_ids.insert(market_id);
+                    }
+                    "UNSUBSCRIBED_TOPIC" => {
+                        subscribed_market_ids.remove(&market_id);
+                    }
+                    _ => {}
+                }
+            }
+        });
+    }
+
     pub async fn publish(&self, market_id: String, message: String) {
-        if let Err(err) = self.sender.send((market_id, message)).await {
-            log::error!("Failed to queue message for Redis publishing: {:?}", err);
+        let is_subscribed = {
+            let subscribed_market_ids = self.subscribed_market_ids.lock().await;
+            subscribed_market_ids.contains(&market_id)
+        };
+
+        if is_subscribed {
+            if let Err(err) = self.sender.send((market_id, message)).await {
+                log::error!("Failed to queue message for Redis publishing: {:?}", err);
+            }
+        } else {
+            log::warn!(
+                "Market ID {} is not subscribed. Message not queued.",
+                market_id
+            );
         }
     }
 }
