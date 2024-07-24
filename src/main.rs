@@ -323,7 +323,7 @@ async fn process_mc(
             // if (f_output.len() > 0) {
             //     panic!("Done.")
             // }
-            println!("Inc {}", ref_id);
+            // println!("Inc {}", ref_id);
             redis_publisher.publish(ref_id.clone(), output).await;
             // publish_to_redis(con_fe, &ref_id, output).await;
         }

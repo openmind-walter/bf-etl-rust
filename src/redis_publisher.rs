@@ -4,11 +4,9 @@ use std::collections::HashSet;
 use std::process;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
-// use tokio::task;
 use tokio_retry::strategy::{jitter, ExponentialBackoff};
 use tokio_retry::Retry;
 use tokio_stream::StreamExt;
-// use tokio_retry::{strategy::ExponentialBackoff, Retry};
 #[derive(Clone)]
 pub struct RedisPublisher {
     con_fe: Arc<Mutex<MultiplexedConnection>>,
@@ -79,26 +77,49 @@ impl RedisPublisher {
             };
 
             let mut pubsub_con = con.into_pubsub();
-            pubsub_con.subscribe("TOPIC_LIST").await.unwrap();
-            pubsub_con
-                .subscribe("UNSUBSCRIBE_TOPIC_LIST")
-                .await
-                .unwrap();
+            if let Err(e) = pubsub_con.subscribe("SUBSCRIBED_TOPICS").await {
+                eprintln!("Failed to subscribe to SUBSCRIBED_TOPICS: {}", e);
+                process::exit(1); // Exit on error
+            }
+            if let Err(e) = pubsub_con.subscribe("UNSUBSCRIBED_TOPICS").await {
+                eprintln!("Failed to subscribe to UNSUBSCRIBED_TOPICS: {}", e);
+                process::exit(1); // Exit on error
+            }
 
-            let mut stream = pubsub_con.on_message();
-            while let Some(msg) = stream.next().await {
-                let topic = msg.get_channel_name();
-                let market_id: String = msg.get_payload().unwrap();
-                let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-
-                match topic {
-                    "SUBSCRIBED_TOPIC" => {
-                        subscribed_market_ids.insert(market_id);
+            println!("Subscribed to topics");
+            loop {
+                let mut on_message = pubsub_con.on_message();
+                while let Some(msg) = on_message.next().await {
+                    let topic = msg.get_channel_name();
+                    println!("Received message on topic: {}", topic);
+                    let market_ids: String = match msg.get_payload() {
+                        Ok(payload) => payload,
+                        Err(e) => {
+                            eprintln!("Failed to get payload from message: {:?}{}", msg, e);
+                            continue; // Skip this iteration on error
+                        }
+                    };
+                    // println!("{} {}", topic, market_ids);
+                    let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+                    match topic {
+                        "SUBSCRIBED_TOPICS" => {
+                            let vec: Vec<String> =
+                                market_ids.split(',').map(|s| s.to_string()).collect();
+                            for market_id in vec {
+                                subscribed_market_ids.insert(market_id);
+                            }
+                            println!("Subscribed {:?}", subscribed_market_ids);
+                        }
+                        "UNSUBSCRIBED_TOPICS" => {
+                            let vec: Vec<String> =
+                                market_ids.split(',').map(|s| s.to_string()).collect();
+                            for market_id in vec {
+                                subscribed_market_ids.remove(&market_id);
+                            }
+                            println!("Subscribed {:?}", subscribed_market_ids);
+                        }
+                        _ => {}
                     }
-                    "UNSUBSCRIBED_TOPIC" => {
-                        subscribed_market_ids.remove(&market_id);
-                    }
-                    _ => {}
                 }
             }
         });
