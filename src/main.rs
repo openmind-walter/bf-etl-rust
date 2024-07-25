@@ -115,7 +115,7 @@ async fn read_from_stream(
     let mut last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
-    let mut n_msg = 50;
+    let mut n_msg = 100;
     loop {
         match con_be
             .xread_options(
@@ -138,17 +138,17 @@ async fn read_from_stream(
                     redis_publisher.clone(), // &consumer_name,
                 )
                 .await;
-                if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
-                    n_msg = (n_msg as f32 * 1.20) as usize;
-                    if n_msg > 100 {
-                        n_msg = 100;
-                    }
-                } else if n_msg > 50 && msgs < n_msg {
-                    n_msg = (n_msg as f32 * 0.90) as usize;
-                    if n_msg < 50 {
-                        n_msg = 50;
-                    }
-                }
+                // if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
+                //     n_msg = (n_msg as f32 * 1.20) as usize;
+                //     if n_msg > 100 {
+                //         n_msg = 100;
+                //     }
+                // } else if n_msg > 50 && msgs < n_msg {
+                //     n_msg = (n_msg as f32 * 0.90) as usize;
+                //     if n_msg < 50 {
+                //         n_msg = 50;
+                //     }
+                // }
             }
             Err(err) => {
                 log::error!("Error reading from stream: {:?}", err);

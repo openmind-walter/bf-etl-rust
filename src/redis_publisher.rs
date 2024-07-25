@@ -94,13 +94,8 @@ impl RedisPublisher {
             };
             if !market_ids.is_none() {
                 let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                let vec: Vec<String> = market_ids
-                    .unwrap()
-                    .split(',')
-                    .map(|s| s.to_string())
-                    .collect();
-                for market_id in vec {
-                    subscribed_market_ids.insert(market_id.trim().to_owned());
+                for market_id in market_ids.unwrap().split(',') {
+                    subscribed_market_ids.insert(market_id.to_string());
                 }
                 println!("Current Topics {:?}", &subscribed_market_ids);
             }
