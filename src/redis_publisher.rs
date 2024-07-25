@@ -100,7 +100,7 @@ impl RedisPublisher {
                     .map(|s| s.to_string())
                     .collect();
                 for market_id in vec {
-                    subscribed_market_ids.insert(market_id);
+                    subscribed_market_ids.insert(market_id.trim().to_owned());
                 }
                 println!("Current Topics {:?}", &subscribed_market_ids);
             }
