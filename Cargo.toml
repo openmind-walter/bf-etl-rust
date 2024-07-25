@@ -22,8 +22,8 @@ path = "src/merge_cache.rs"
 
 [[bin]]
 name = "test"
-#path = "src/test.rs"
-path = "src/ladder_test.rs"
+path = "src/test.rs"
+#path = "src/ladder_test.rs"
 
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

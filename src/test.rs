@@ -1,3 +1,4 @@
+use bf_model::shard_key::get_shard_key;
 fn update_ladder(old: &mut Vec<Option<(f64, f64)>>, new: &Vec<Vec<f64>>) {
     for new_entry in new {
         let level = new_entry[0] as usize; // Level index
@@ -40,4 +41,7 @@ fn main() {
 
     // Print the updated old vector
     println!("{:?}", old);
+
+    let shard_key = get_shard_key(&"1.230950434");
+    println!("shared_key {:?}", shard_key);
 }

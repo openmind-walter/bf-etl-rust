@@ -115,11 +115,11 @@ async fn read_from_stream(
     let mut last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
-    let mut n_msg = 50;
+    let mut n_msg = 100;
     loop {
         match con_be
             .xread_options(
-                &[stream_key.clone()],
+                &[stream_key],
                 &[last_id.clone()],
                 &redis::streams::StreamReadOptions::default()
                     .count(n_msg)
@@ -138,24 +138,24 @@ async fn read_from_stream(
                     redis_publisher.clone(), // &consumer_name,
                 )
                 .await;
-                if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
-                    n_msg = (n_msg as f32 * 1.20) as usize;
-                    if n_msg > 100 {
-                        n_msg = 100;
-                    }
-                } else if n_msg > 50 && msgs < n_msg {
-                    n_msg = (n_msg as f32 * 0.90) as usize;
-                    if n_msg < 50 {
-                        n_msg = 50;
-                    }
-                }
+                // if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
+                //     n_msg = (n_msg as f32 * 1.20) as usize;
+                //     if n_msg > 100 {
+                //         n_msg = 100;
+                //     }
+                // } else if n_msg > 50 && msgs < n_msg {
+                //     n_msg = (n_msg as f32 * 0.90) as usize;
+                //     if n_msg < 50 {
+                //         n_msg = 50;
+                //     }
+                // }
             }
             Err(err) => {
                 log::error!("Error reading from stream: {:?}", err);
                 panic!("Redis Error")
             }
         }
-        println!("looping...");
+        // println!("looping...");
         // // sync_cache(local_cache.clone(), redis_be).await;
         // let cache = local_cache.lock().await;
         // // cache.print_group(PrintMode::ByKey("bf_1.230826130".to_string()));
@@ -323,7 +323,7 @@ async fn process_mc(
             // if (f_output.len() > 0) {
             //     panic!("Done.")
             // }
-            println!("Inc {}", ref_id);
+            // println!("Inc {}", ref_id);
             redis_publisher.publish(ref_id.clone(), output).await;
             // publish_to_redis(con_fe, &ref_id, output).await;
         }
@@ -377,7 +377,7 @@ async fn retrieve_market_cache(
                 Ok(market_cache) => Some(market_cache),
                 Err(e) => {
                     eprintln!("Error deserializing market cache: {:?}", e);
-                    eprintln!("Data: {:?}", serialized);
+                    eprintln!("Data: {}", serialized);
                     panic!("Exiting..");
                     // None
                 }
