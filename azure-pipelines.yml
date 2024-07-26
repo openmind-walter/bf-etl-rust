@@ -23,10 +23,10 @@ resources:
       type: github
       endpoint: multimatrixlimited
       name: multimatrixlimited/bf-common-utils
-    # - repository: bf-etl-rust
-    #   type: github
-    #   endpoint: multimatrixlimited
-    #   name: multimatrixlimited/bf-etl-rust
+    - repository: bf-etl-rust
+      type: github
+      endpoint: multimatrixlimited
+      name: multimatrixlimited/bf-etl-rust
 
 steps:
   - checkout: bf-etl-rust
