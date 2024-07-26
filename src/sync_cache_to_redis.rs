@@ -21,7 +21,7 @@ pub async fn sync_cache_to_redis(
         .await
         .expect("Failed to connect to Redis");
     let n_shards = env::var("N_SHARDS")
-        .unwrap_or_else(|_| "10".to_string())
+        .unwrap_or_else(|_| "1".to_string())
         .parse::<usize>()
         .expect("Invalid number of shards");
     println!("Number of shards: {}", n_shards);

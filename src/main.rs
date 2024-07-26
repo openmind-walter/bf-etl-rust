@@ -40,7 +40,7 @@ async fn main() {
     let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
     let n_shards = env::var("N_SHARDS")
-        .unwrap_or_else(|_| "10".to_string())
+        .unwrap_or_else(|_| "1".to_string())
         .parse::<usize>()
         .expect("Invalid number of shards");
     println!("Number of shards: {}", n_shards);
