@@ -307,6 +307,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "bf-etl-rust"
+version = "0.1.0"
+dependencies = [
+ "async-std",
+ "async-std-resolver",
+ "bf_common_utils",
+ "bf_model",
+ "ctrlc",
+ "dotenv",
+ "env_logger",
+ "futures",
+ "log",
+ "redis",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-retry",
+ "tokio-stream",
+]
+
+[[package]]
+name = "bf_common_utils"
+version = "0.1.0"
+dependencies = [
+ "bf_model",
+ "redis",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bf_model"
 version = "0.1.0"
 dependencies = [
@@ -497,27 +528,6 @@ checksum = "534c5cf6194dfab3db3242765c03bbe257cf92f22b38f6bc0c58d59108a820ba"
 dependencies = [
  "libc",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "etl"
-version = "0.1.0"
-dependencies = [
- "async-std",
- "async-std-resolver",
- "bf_model",
- "ctrlc",
- "dotenv",
- "env_logger",
- "futures",
- "log",
- "openssl",
- "redis",
- "serde",
- "serde_json",
- "tokio",
- "tokio-retry",
- "tokio-stream",
 ]
 
 [[package]]

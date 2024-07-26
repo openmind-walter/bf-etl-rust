@@ -2,28 +2,31 @@ pub mod local_cache;
 // pub mod sync_cache_to_memcached;
 pub mod sync_cache_to_redis;
 
+use async_std::stream;
+use bf_common_utils::{merge_cache, retrieve_market_cache};
 use bf_model::full_update::{
     getMarketCache, transform_market_cache, write_market_cache_to_file, MarketCache,
 };
 use bf_model::shard_key::get_shard_key;
+use ctrlc;
 use dotenv::dotenv;
 // use memcache::Client as MemcachedClient;
 use redis::aio::MultiplexedConnection;
 use redis::streams::{StreamId, StreamKey, StreamReadReply};
-use redis::{AsyncCommands, Client as RedisClient};
+use redis::{AsyncCommands, Client as RedisClient, Commands, Connection, RedisResult};
 use redis_publisher::RedisPublisher;
-use serde_json::Value as JsonValue;
+use serde::ser;
+use serde_json::{Serializer, Value as JsonValue};
 use std::env;
-use tokio::signal;
-use tokio::sync::{Mutex, Notify};
-pub mod merge_cache;
-use ctrlc;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
+use tokio::signal;
+use tokio::sync::{Mutex, Notify};
 
 pub mod redis_publisher;
+use bf_common_utils::retrieve_market_cache::retrieve_market_cache;
 use local_cache::{LocalCache, PrintMode};
 use merge_cache::merge_market_cache;
 // use sync_cache_to_memcached::sync_cache_to_memcached;
@@ -38,6 +41,7 @@ async fn main() {
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
     let stream_key = env::var("STREAM_NAME").expect("STREAM_NAME not set");
 
+    println!("Stream Name {}", stream_key);
     let redis_be = RedisClient::open(redis_be_url).expect("Invalid Redis BE URL");
     let redis_fe = RedisClient::open(redis_fe_url).expect("Invalid Redis FE URL");
     // let memcached_server = env::var("MEMCACHED_SERVER").expect("MEMCACHED_SERVER not set");
@@ -114,12 +118,7 @@ async fn read_from_stream(
     let mut last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
-    let n_msg: usize = env::var("ETL_N_MSG")
-        .unwrap_or_else(|_| "150".to_string()) // Provide a default string value
-        .parse() // Try to parse the string to an integer
-        .unwrap_or(150);
-
-    // let mut n_msg = 500;
+    let mut n_msg = 100;
     loop {
         match con_be
             .xread_options(
@@ -138,7 +137,7 @@ async fn read_from_stream(
                     &mut con_be,
                     local_cache.clone(),
                     &stream_key,
-                    // &group_name,
+                    // &group_name, or
                     redis_publisher.clone(), // &consumer_name,
                 )
                 .await;
@@ -361,39 +360,41 @@ async fn process_mc(
 //     Some(market_cache)
 // }
 
-async fn retrieve_market_cache(
-    con_be: &mut MultiplexedConnection,
-    // redis_conn: &mut MultiplexedConnection,
-    key: &str,
-) -> Option<MarketCache> {
-    let shard_key = get_shard_key(key);
-    let redis_hash_key = format!("market_hash_{}", shard_key);
-    // Try to get the serialized value from Redis
-    match con_be
-        .hget::<_, _, Option<String>>(redis_hash_key, key)
-        .await
-    {
-        Ok(Some(serialized)) => {
-            // Try to deserialize the JSON string into MarketCache
-            match serde_json::from_str::<MarketCache>(&serialized) {
-                Ok(market_cache) => Some(market_cache),
-                Err(e) => {
-                    eprintln!("Error deserializing market cache: {:?}", e);
-                    eprintln!("Data: {}", serialized);
-                    panic!("Exiting..");
-                    // None
-                }
-            }
-        }
-        Ok(None) => {
-            // Key does not exist in the hash
-            eprintln!("Key not found in market cache");
-            None
-        }
-        Err(e) => {
-            // Handle Redis error
-            eprintln!("Error retrieving market cache: {:?}", e);
-            None
-        }
-    }
-}
+// use serde_json::Result as SerdeResult;
+
+// async fn retrieve_market_cache(
+//     con_be: &mut MultiplexedConnection,
+//     // redis_conn: &mut MultiplexedConnection,
+//     key: &str,
+// ) -> Option<MarketCache> {
+//     let shard_key = get_shard_key(key);
+//     let redis_hash_key = format!("market_hash_{}", shard_key);
+//     // Try to get the serialized value from Redis
+//     match con_be
+//         .hget::<_, _, Option<String>>(redis_hash_key, key)
+//         .await
+//     {
+//         Ok(Some(serialized)) => {
+//             // Try to deserialize the JSON string into MarketCache
+//             match serde_json::from_str::<MarketCache>(&serialized) {
+//                 Ok(market_cache) => Some(market_cache),
+//                 Err(e) => {
+//                     eprintln!("Error deserializing market cache: {:?}", e);
+//                     eprintln!("Data: {}", serialized);
+//                     panic!("Exiting..");
+//                     // None
+//                 }
+//             }
+//         }
+//         Ok(None) => {
+//             // Key does not exist in the hash
+//             eprintln!("Key not found in market cache");
+//             None
+//         }
+//         Err(e) => {
+//             // Handle Redis error
+//             eprintln!("Error retrieving market cache: {:?}", e);
+//             None
+//         }
+//     }
+// }
