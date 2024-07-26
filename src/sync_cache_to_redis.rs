@@ -1,9 +1,10 @@
 use crate::local_cache::LocalCache;
+use bf_common_utils::shard_key::{get_shard_hash, get_shard_key_with_num};
 use bf_model::full_update::MarketCache;
-use bf_model::shard_key::get_shard_key;
 use futures::future::join_all;
 use redis::aio::MultiplexedConnection;
 use redis::AsyncCommands;
+use std::env;
 use std::sync::Arc;
 use tokio::signal;
 use tokio::sync::{mpsc, Mutex, Notify};
@@ -19,6 +20,11 @@ pub async fn sync_cache_to_redis(
         .get_multiplexed_async_connection()
         .await
         .expect("Failed to connect to Redis");
+    let n_shards = env::var("N_SHARDS")
+        .unwrap_or_else(|_| "10".to_string())
+        .parse::<usize>()
+        .expect("Invalid number of shards");
+    println!("Number of shards: {}", n_shards);
 
     let redis_con = Arc::new(Mutex::new(redis_con));
     let (tx, mut rx) = mpsc::channel::<(Vec<String>, Arc<Mutex<MultiplexedConnection>>)>(100);
@@ -30,7 +36,13 @@ pub async fn sync_cache_to_redis(
         println!("Sync with redis...");
         while let Some((keys_to_sync, redis_con)) = rx.recv().await {
             let mut redis_con_lock = redis_con.lock().await;
-            sync_cache(&local_cache_clone, keys_to_sync, &mut redis_con_lock).await;
+            sync_cache(
+                &local_cache_clone,
+                keys_to_sync,
+                &mut redis_con_lock,
+                n_shards,
+            )
+            .await;
         }
         println!("End Sync with redis...");
     });
@@ -79,6 +91,7 @@ pub async fn sync_cache(
     local_cache: &Arc<Mutex<LocalCache>>,
     keys_to_sync: Vec<String>,
     redis_con: &mut MultiplexedConnection,
+    n_shards: usize,
 ) {
     let mut tasks = Vec::new();
 
@@ -91,9 +104,7 @@ pub async fn sync_cache(
             let serialized = format!("{}", mc);
             let mut redis_con_clone = redis_con.clone();
             tasks.push(tokio::spawn(async move {
-                let shard_key = get_shard_key(&key);
-                let redis_hash_key = format!("market_hash_{}", shard_key);
-
+                let redis_hash_key = get_shard_hash(&key, n_shards);
                 let result: redis::RedisResult<()> =
                     redis_con_clone.hset(redis_hash_key, &key, serialized).await;
                 if result.is_ok() {

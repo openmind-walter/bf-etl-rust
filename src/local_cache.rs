@@ -32,6 +32,10 @@ impl LocalCache {
     pub fn get(&self, key: &str) -> Option<&MarketCache> {
         self.cache.get(key)
     }
+    pub fn delete(&mut self, key: &str) {
+        self.cache.remove_entry(key);
+        self.modified_keys.remove(key);
+    }
 
     pub fn laod_all_modified_keys(&mut self) {
         self.modified_keys.extend(self.cache.keys().cloned());
