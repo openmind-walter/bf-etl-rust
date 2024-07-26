@@ -82,7 +82,15 @@ async fn main() {
     //     }
     // });
 
-    read_from_stream(&stream_key, redis_be, redis_fe, local_cache, n_shards).await;
+    read_from_stream(
+        &stream_key,
+        redis_be,
+        redis_fe,
+        local_cache,
+        n_shards,
+        shard,
+    )
+    .await;
 
     // Wait for the sync task to complete
     sync_task.await.expect("Sync task failed");
@@ -96,6 +104,7 @@ async fn read_from_stream(
     redis_fe: RedisClient,
     local_cache: Arc<Mutex<LocalCache>>,
     n_shards: usize,
+    shard: usize,
 ) {
     println!("Connecting to BE");
     let mut con_be = redis_be
@@ -114,7 +123,7 @@ async fn read_from_stream(
         .await
         .expect("Failed to connect to Redis FE");
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
-    let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe);
+    let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe, n_shards, shard);
 
     // Stream details
     // let group_name = "tgrp";
