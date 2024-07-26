@@ -7,13 +7,12 @@ use bf_model::full_update::{
 };
 use bf_model::shard_key::get_shard_key;
 use dotenv::dotenv;
-use memcache::Client as MemcachedClient;
+// use memcache::Client as MemcachedClient;
 use redis::aio::MultiplexedConnection;
 use redis::streams::{StreamId, StreamKey, StreamReadReply};
-use redis::{AsyncCommands, Client as RedisClient, Commands, Connection, RedisResult};
+use redis::{AsyncCommands, Client as RedisClient};
 use redis_publisher::RedisPublisher;
-use serde::ser;
-use serde_json::{Serializer, Value as JsonValue};
+use serde_json::Value as JsonValue;
 use std::env;
 use tokio::signal;
 use tokio::sync::{Mutex, Notify};
@@ -115,7 +114,12 @@ async fn read_from_stream(
     let mut last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
-    let mut n_msg = 100;
+    let n_msg: usize = env::var("ETL_N_MSG")
+        .unwrap_or_else(|_| "150".to_string()) // Provide a default string value
+        .parse() // Try to parse the string to an integer
+        .unwrap_or(150);
+
+    // let mut n_msg = 500;
     loop {
         match con_be
             .xread_options(
@@ -356,8 +360,6 @@ async fn process_mc(
 //     let market_cache: MarketCache = serde_json::from_str::<MarketCache>(&serialized.unwrap());
 //     Some(market_cache)
 // }
-
-use serde_json::Result as SerdeResult;
 
 async fn retrieve_market_cache(
     con_be: &mut MultiplexedConnection,

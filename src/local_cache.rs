@@ -33,7 +33,7 @@ impl LocalCache {
         self.cache.get(key)
     }
 
-    pub fn laodAllModifiedKeys(&mut self) {
+    pub fn laod_all_modified_keys(&mut self) {
         self.modified_keys.extend(self.cache.keys().cloned());
     }
 
