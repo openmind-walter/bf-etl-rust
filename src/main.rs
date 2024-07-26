@@ -294,9 +294,9 @@ async fn process_mc(
             // cache.createHistory(ref_id.clone(), market_cache.clone());
             if market_cache.img.is_none() == false && market_cache.img.unwrap() == true {
                 // Full snapshot
-                // cache.insert(ref_id.clone(), market_cache.clone());
-                cache.delete(&ref_id.clone()); // Remove from local cache
-                                               // Store it in Redis
+                cache.insert(ref_id.clone(), market_cache.clone());
+                // cache.delete(&ref_id.clone()); // Remove from local cache
+                // Store it in Redis
                 let redis_hash_key = get_shard_hash(&ref_id, n_shards);
                 let serialized = format!("{}", market_cache);
                 let _: redis::RedisResult<()> =
