@@ -24,7 +24,7 @@ pub async fn sync_cache_to_redis(
     let (tx, mut rx) = mpsc::channel::<(Vec<String>, Arc<Mutex<MultiplexedConnection>>)>(100);
 
     let local_cache_clone = local_cache.clone();
-    let notify_clone = notify.clone();
+    // let notify_clone = notify.clone();
 
     let sync_task = tokio::spawn(async move {
         println!("Sync with redis...");

@@ -1,7 +1,8 @@
-use bf_model::full_update::read_market_cache_from_file;
-use bf_model::full_update::remove_none_values;
-use bf_model::full_update::transform_market_cache;
-use bf_model::full_update::write_market_cache_to_file;
+// use bf_model::full_update::read_market_cache_from_file;
+// use bf_model::full_update::remove_none_values;
+// use bf_model::full_update::transform_market_cache;
+// use bf_model::full_update::write_market_cache_to_file;
+
 use bf_model::full_update::LadderEntry;
 use serde_json::Value;
 
@@ -352,43 +353,43 @@ fn preprocess_json(json_str: &str) -> String {
 //     serde_json::to_string(&output_map).unwrap()
 // }
 
-fn main() {
-    let full_cache = "/tmp/bf/bf_1.230792488_1";
-    let inc_cache = "/tmp/bf/bf_1.230792488_28";
+// fn main() {
+//     let full_cache = "/tmp/bf/bf_1.230792488_1";
+//     let inc_cache = "/tmp/bf/bf_1.230792488_28";
 
-    let full_cache = "/tmp/bf/bf_1.230792488_1";
-    let inc_cache = "/tmp/bf/bf_1.230792488_2";
+//     let full_cache = "/tmp/bf/bf_1.230792488_1";
+//     let inc_cache = "/tmp/bf/bf_1.230792488_2";
 
-    // let full_cache = "old.json";
-    // let inc_cache = "inc.json";
-    println!("Full Cache File {}", full_cache);
-    let f_data = read_market_cache_from_file(full_cache).unwrap();
-    println!("Inc Cache File {}", inc_cache);
-    let i_data = read_market_cache_from_file(inc_cache).unwrap();
-    // println!("full {}", f_data);
-    // println!("inc  {}", i_data);
-    let mut full_cache = f_data;
+//     // let full_cache = "old.json";
+//     // let inc_cache = "inc.json";
+//     println!("Full Cache File {}", full_cache);
+//     let f_data = read_market_cache_from_file(full_cache).unwrap();
+//     println!("Inc Cache File {}", inc_cache);
+//     let i_data = read_market_cache_from_file(inc_cache).unwrap();
+//     // println!("full {}", f_data);
+//     // println!("inc  {}", i_data);
+//     let mut full_cache = f_data;
 
-    let mut mc = full_cache.clone();
-    remove_none_values(&mut mc);
-    println!("Full {}", serde_json::to_string(&mc).unwrap());
+//     let mut mc = full_cache.clone();
+//     remove_none_values(&mut mc);
+//     println!("Full {}", serde_json::to_string(&mc).unwrap());
 
-    let inc_cache = i_data;
-    merge_market_cache(&mut full_cache, &inc_cache);
+//     let inc_cache = i_data;
+//     merge_market_cache(&mut full_cache, &inc_cache);
 
-    mc = full_cache.clone();
-    remove_none_values(&mut mc);
-    println!();
-    println!("Updated {}", serde_json::to_string(&mc).unwrap());
-    let _ = write_market_cache_to_file(&mc, "updated.json");
+//     mc = full_cache.clone();
+//     remove_none_values(&mut mc);
+//     println!();
+//     println!("Updated {}", serde_json::to_string(&mc).unwrap());
+//     let _ = write_market_cache_to_file(&mc, "updated.json");
 
-    mc = inc_cache.clone();
-    remove_none_values(&mut mc);
-    println!();
-    println!("Inc {}", serde_json::to_string(&mc).unwrap());
+//     mc = inc_cache.clone();
+//     remove_none_values(&mut mc);
+//     println!();
+//     println!("Inc {}", serde_json::to_string(&mc).unwrap());
 
-    let output = transform_market_cache(&full_cache);
-    println!("Output {}", output);
-}
+//     let output = transform_market_cache(&full_cache);
+//     println!("Output {}", output);
+// }
 
 // json_diff_ng file /tmp/bf/bf_1.230792488_1 updated.json
