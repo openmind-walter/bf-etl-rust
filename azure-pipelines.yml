@@ -25,7 +25,7 @@ resources:
       name: multimatrixlimited/bf-common-utils
 
 steps:
-  # - checkout: bf-etl-rust
+  - checkout: self
   - checkout: bf-model
   - checkout: bf-common-utils
   - script: |
