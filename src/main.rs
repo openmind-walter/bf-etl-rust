@@ -3,7 +3,7 @@ pub mod local_cache;
 pub mod sync_cache_to_redis;
 
 use async_std::stream;
-use bf_common_utils::shard_key::get_shard_hash;
+use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_common_utils::{merge_cache, retrieve_market_cache};
 use bf_model::full_update::{
     getMarketCache, transform_market_cache, write_market_cache_to_file, MarketCache,
@@ -39,8 +39,19 @@ async fn main() {
 
     let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
-    let stream_key = env::var("STREAM_NAME").expect("STREAM_NAME not set");
+    let n_shards = env::var("N_SHARDS")
+        .unwrap_or_else(|_| "10".to_string())
+        .parse::<usize>()
+        .expect("Invalid number of shards");
+    println!("Number of shards: {}", n_shards);
 
+    let shard = env::var("SHARD_NUMBER")
+        .unwrap_or_else(|_| "0".to_string())
+        .parse::<usize>()
+        .expect("Invalid shard number");
+    println!("shard: #{}", shard);
+
+    let stream_key = get_shard_stream_for(shard);
     println!("Stream Name {}", stream_key);
     let redis_be = RedisClient::open(redis_be_url).expect("Invalid Redis BE URL");
     let redis_fe = RedisClient::open(redis_fe_url).expect("Invalid Redis FE URL");
