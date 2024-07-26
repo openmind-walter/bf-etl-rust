@@ -2,11 +2,12 @@ pub mod local_cache;
 // pub mod sync_cache_to_memcached;
 pub mod sync_cache_to_redis;
 
+use async_std::stream;
+use bf_common_utils::{merge_cache, retrieve_market_cache};
 use bf_model::full_update::{
     getMarketCache, transform_market_cache, write_market_cache_to_file, MarketCache,
 };
 use bf_model::shard_key::get_shard_key;
-use common_utils::{merge_cache, retrieve_market_cache};
 use ctrlc;
 use dotenv::dotenv;
 // use memcache::Client as MemcachedClient;
@@ -25,7 +26,7 @@ use tokio::signal;
 use tokio::sync::{Mutex, Notify};
 
 pub mod redis_publisher;
-use common_utils::retrieve_market_cache::retrieve_market_cache;
+use bf_common_utils::retrieve_market_cache::retrieve_market_cache;
 use local_cache::{LocalCache, PrintMode};
 use merge_cache::merge_market_cache;
 // use sync_cache_to_memcached::sync_cache_to_memcached;
@@ -40,6 +41,7 @@ async fn main() {
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
     let stream_key = env::var("STREAM_NAME").expect("STREAM_NAME not set");
 
+    println!("Stream Name {}", stream_key);
     let redis_be = RedisClient::open(redis_be_url).expect("Invalid Redis BE URL");
     let redis_fe = RedisClient::open(redis_fe_url).expect("Invalid Redis FE URL");
     // let memcached_server = env::var("MEMCACHED_SERVER").expect("MEMCACHED_SERVER not set");
