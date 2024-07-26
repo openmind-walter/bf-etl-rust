@@ -29,7 +29,7 @@ resources:
       name: multimatrixlimited/bf-etl-rust
 
 steps:
-  - checkout: bf-etl-rust
+  # - checkout: bf-etl-rust
   - checkout: bf-model
   - checkout: bf-common-utils
   - script: |
