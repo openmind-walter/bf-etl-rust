@@ -5,9 +5,7 @@ pub mod sync_cache_to_redis;
 use async_std::stream;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_common_utils::{merge_cache, retrieve_market_cache};
-use bf_model::full_update::{
-    getMarketCache, transform_market_cache, write_market_cache_to_file, MarketCache,
-};
+use bf_model::full_update::{getMarketCache, transform_market_cache, MarketCache};
 use ctrlc;
 use dotenv::dotenv;
 // use memcache::Client as MemcachedClient;
