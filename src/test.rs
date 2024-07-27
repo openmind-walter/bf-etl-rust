@@ -1,4 +1,5 @@
-use bf_model::{market_data_field::MarketDataField, shard_key::get_shard_key};
+use bf_common_utils::shard_key::get_shard_key_with_num;
+use bf_model::market_data_field::MarketDataField;
 fn update_ladder(old: &mut Vec<Option<(f64, f64)>>, new: &Vec<Vec<f64>>) {
     for new_entry in new {
         let level = new_entry[0] as usize; // Level index
@@ -42,7 +43,7 @@ fn main() {
     // Print the updated old vector
     println!("{:?}", old);
 
-    let shard_key = get_shard_key(&"1.230950434");
+    let shard_key = get_shard_key_with_num(&"1.230950434", 3);
     println!("shared_key {:?}", shard_key);
 
     let abp = vec![3.0, 1.0, 2.0];

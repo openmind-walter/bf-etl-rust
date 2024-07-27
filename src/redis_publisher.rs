@@ -1,3 +1,4 @@
+use bf_common_utils::shard_key::get_shard_key_with_num;
 use redis::aio::MultiplexedConnection;
 use redis::{AsyncCommands, Client};
 use std::collections::HashSet;
@@ -12,10 +13,17 @@ pub struct RedisPublisher {
     sender: mpsc::Sender<(String, String)>,
     subscribed_market_ids: Arc<Mutex<HashSet<String>>>,
     redis_fe: Client,
+    n_shards: usize,
+    shard: usize,
 }
 
 impl RedisPublisher {
-    pub fn new(con_fe: Arc<Mutex<MultiplexedConnection>>, redis_fe: Client) -> Self {
+    pub fn new(
+        con_fe: Arc<Mutex<MultiplexedConnection>>,
+        redis_fe: Client,
+        n_shards: usize,
+        shard: usize,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel(100);
         let subscribed_market_ids = Arc::new(Mutex::new(HashSet::new()));
         let publisher = RedisPublisher {
@@ -23,6 +31,8 @@ impl RedisPublisher {
             sender,
             subscribed_market_ids: subscribed_market_ids.clone(),
             redis_fe,
+            n_shards,
+            shard,
         };
         publisher.start_publisher_task(receiver);
         publisher.start_subscription_task(subscribed_market_ids);
@@ -66,6 +76,8 @@ impl RedisPublisher {
 
     fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
         let redis_fe = self.redis_fe.clone();
+        let n_shards = self.n_shards;
+        let shard = self.shard;
         tokio::spawn(async move {
             // Get a multiplexed connection
             let mut con_fe = match redis_fe.get_async_connection().await {
@@ -81,7 +93,9 @@ impl RedisPublisher {
             {
                 let mut subscribed_market_ids = subscribed_market_ids.lock().await;
                 for market_id in market_ids.split(',') {
-                    subscribed_market_ids.insert(market_id.to_string());
+                    if shard == get_shard_key_with_num(market_id, n_shards) {
+                        subscribed_market_ids.insert(market_id.to_string());
+                    }
                 }
                 println!("#Active Topics {:?}", subscribed_market_ids.len());
             }
@@ -121,15 +135,19 @@ impl RedisPublisher {
                 match topic {
                     "SUBSCRIBED_TOPICS" => {
                         let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                        for market_id in market_ids.split(',').map(|s| s.to_string()) {
-                            subscribed_market_ids.insert(market_id);
+                        for market_id in market_ids.split(',') {
+                            // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+                            if shard == get_shard_key_with_num(market_id, n_shards) {
+                                subscribed_market_ids.insert(market_id.to_string());
+                            }
                         }
                         println!("#Active Topics {:?}", subscribed_market_ids.len());
                     }
                     "UNSUBSCRIBED_TOPICS" => {
                         let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                        for market_id in market_ids.split(',').map(|s| s.to_string()) {
-                            subscribed_market_ids.remove(&market_id);
+                        for market_id in market_ids.split(',') {
+                            // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+                            subscribed_market_ids.remove(market_id);
                         }
                         println!("#Active Topics {:?}", subscribed_market_ids.len());
                     }

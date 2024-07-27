@@ -3,11 +3,9 @@ pub mod local_cache;
 pub mod sync_cache_to_redis;
 
 use async_std::stream;
+use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_common_utils::{merge_cache, retrieve_market_cache};
-use bf_model::full_update::{
-    getMarketCache, transform_market_cache, write_market_cache_to_file, MarketCache,
-};
-use bf_model::shard_key::get_shard_key;
+use bf_model::full_update::{getMarketCache, transform_market_cache, MarketCache};
 use ctrlc;
 use dotenv::dotenv;
 // use memcache::Client as MemcachedClient;
@@ -39,8 +37,19 @@ async fn main() {
 
     let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
-    let stream_key = env::var("STREAM_NAME").expect("STREAM_NAME not set");
+    let n_shards = env::var("N_SHARDS")
+        .unwrap_or_else(|_| "1".to_string())
+        .parse::<usize>()
+        .expect("Invalid number of shards");
+    println!("Number of shards: {}", n_shards);
 
+    let shard = env::var("SHARD_NUMBER")
+        .unwrap_or_else(|_| "0".to_string())
+        .parse::<usize>()
+        .expect("Invalid shard number");
+    println!("shard: #{}", shard);
+
+    let stream_key = get_shard_stream_for(shard);
     println!("Stream Name {}", stream_key);
     let redis_be = RedisClient::open(redis_be_url).expect("Invalid Redis BE URL");
     let redis_fe = RedisClient::open(redis_fe_url).expect("Invalid Redis FE URL");
@@ -71,7 +80,15 @@ async fn main() {
     //     }
     // });
 
-    read_from_stream(&stream_key, redis_be, redis_fe, local_cache).await;
+    read_from_stream(
+        &stream_key,
+        redis_be,
+        redis_fe,
+        local_cache,
+        n_shards,
+        shard,
+    )
+    .await;
 
     // Wait for the sync task to complete
     sync_task.await.expect("Sync task failed");
@@ -84,6 +101,8 @@ async fn read_from_stream(
     redis_be: RedisClient,
     redis_fe: RedisClient,
     local_cache: Arc<Mutex<LocalCache>>,
+    n_shards: usize,
+    shard: usize,
 ) {
     println!("Connecting to BE");
     let mut con_be = redis_be
@@ -102,7 +121,7 @@ async fn read_from_stream(
         .await
         .expect("Failed to connect to Redis FE");
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
-    let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe);
+    let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe, n_shards, shard);
 
     // Stream details
     // let group_name = "tgrp";
@@ -118,6 +137,7 @@ async fn read_from_stream(
     let mut last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
+
     let mut n_msg = 100;
     loop {
         match con_be
@@ -139,6 +159,7 @@ async fn read_from_stream(
                     &stream_key,
                     // &group_name, or
                     redis_publisher.clone(), // &consumer_name,
+                    n_shards,
                 )
                 .await;
                 // if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
@@ -195,21 +216,6 @@ async fn read_from_stream(
     }
 }
 
-// async fn publish_to_redis(
-//     con_fe: Arc<Mutex<MultiplexedConnection>>,
-//     market_id: &str,
-//     message: String,
-// ) {
-//     let mut con_fe_lock = con_fe.lock().await;
-//     match con_fe_lock
-//         .publish::<&str, String, u32>(market_id, message)
-//         .await
-//     {
-//         Ok(_) => log::info!("Message published to Redis topic: {}", market_id),
-//         Err(err) => log::error!("Failed to publish message to Redis topic: {:?}", err),
-//     }
-// }
-
 async fn handle_stream_result(
     result: StreamReadReply,
     last_id: &mut String,
@@ -218,6 +224,7 @@ async fn handle_stream_result(
     stream_key: &str,
     // group_name: &str,
     redis_publisher: RedisPublisher,
+    n_shards: usize,
     // consumer_name: &str,
 ) -> usize {
     let mut n_msg = 0;
@@ -238,6 +245,7 @@ async fn handle_stream_result(
                                 // con_fe,
                                 local_cache.clone(),
                                 redis_publisher.clone(),
+                                n_shards,
                             )
                             .await;
                         }
@@ -263,6 +271,7 @@ async fn process_mc(
     con_be: &mut MultiplexedConnection,
     local_cache: Arc<Mutex<LocalCache>>,
     redis_publisher: RedisPublisher,
+    n_shards: usize,
 ) {
     let mut cache = local_cache.lock().await;
     if let Some(mc_array) = msg.get("mc").and_then(JsonValue::as_array) {
@@ -284,6 +293,13 @@ async fn process_mc(
             if market_cache.img.is_none() == false && market_cache.img.unwrap() == true {
                 // Full snapshot
                 cache.insert(ref_id.clone(), market_cache.clone());
+                // cache.delete(&ref_id.clone()); // Remove from local cache
+                // Store it in Redis
+                let redis_hash_key = get_shard_hash(&ref_id, n_shards);
+                let serialized = format!("{}", market_cache);
+                let _: redis::RedisResult<()> =
+                    con_be.hset(redis_hash_key, &ref_id, serialized).await;
+
                 let output = transform_market_cache(&market_cache);
                 // let f_output = format!("{}", output);
                 println!("Full {}", ref_id);
@@ -297,7 +313,7 @@ async fn process_mc(
             let mut snapshot = cache.get(&ref_id);
             let mut external_cached_obj = None;
             if snapshot.is_none() {
-                external_cached_obj = match retrieve_market_cache(con_be, &ref_id).await {
+                external_cached_obj = match retrieve_market_cache(con_be, &ref_id, n_shards).await {
                     Some(mc) => Some(mc),
                     None => {
                         println!("TODO: Market Not Found {}", ref_id);
@@ -332,69 +348,3 @@ async fn process_mc(
         }
     }
 }
-
-// async fn store_market_cache(
-//     redis_conn: &mut MultiplexedConnection,
-//     key: &str,
-//     market_cache: &MarketCache,
-// ) -> RedisResult<()> {
-//     let serialized = serde_json::to_string(market_cache)?;
-//     redis_conn.hset("market_cache", key, serialized).await
-// }
-
-// async fn retrieve_market_cache(
-//     redis_conn: &mut Connection,
-//     // redis_conn: &mut MultiplexedConnection,
-//     key: &str,
-// ) -> Option<MarketCache> {
-//     let serialized = //redis_conn.hget("market_cache", key);
-//      match redis_conn.hget("market_cache", key) {
-//         Ok(cached_obj) => cached_obj,
-//         Err(e) => {
-//             eprintln!("Error retrieving market cache: {:?}", e);
-//             Some(None)
-//             // Handle the error accordingly, for example by returning an error or setting a default value
-//         }
-//     };
-//     let market_cache: MarketCache = serde_json::from_str::<MarketCache>(&serialized.unwrap());
-//     Some(market_cache)
-// }
-
-// use serde_json::Result as SerdeResult;
-
-// async fn retrieve_market_cache(
-//     con_be: &mut MultiplexedConnection,
-//     // redis_conn: &mut MultiplexedConnection,
-//     key: &str,
-// ) -> Option<MarketCache> {
-//     let shard_key = get_shard_key(key);
-//     let redis_hash_key = format!("market_hash_{}", shard_key);
-//     // Try to get the serialized value from Redis
-//     match con_be
-//         .hget::<_, _, Option<String>>(redis_hash_key, key)
-//         .await
-//     {
-//         Ok(Some(serialized)) => {
-//             // Try to deserialize the JSON string into MarketCache
-//             match serde_json::from_str::<MarketCache>(&serialized) {
-//                 Ok(market_cache) => Some(market_cache),
-//                 Err(e) => {
-//                     eprintln!("Error deserializing market cache: {:?}", e);
-//                     eprintln!("Data: {}", serialized);
-//                     panic!("Exiting..");
-//                     // None
-//                 }
-//             }
-//         }
-//         Ok(None) => {
-//             // Key does not exist in the hash
-//             eprintln!("Key not found in market cache");
-//             None
-//         }
-//         Err(e) => {
-//             // Handle Redis error
-//             eprintln!("Error retrieving market cache: {:?}", e);
-//             None
-//         }
-//     }
-// }

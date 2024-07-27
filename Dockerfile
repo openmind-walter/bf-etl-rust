@@ -31,11 +31,11 @@ COPY bf-common-utils/Cargo* bf-common-utils/.
 COPY bf-etl-rust/src bf-etl-rust/src/
 COPY bf-etl-rust/Cargo* bf-etl-rust/.
 
-WORKDIR /app/bf-common-utils
-RUN cargo build --target x86_64-unknown-linux-musl --release
+# WORKDIR /app/bf-common-utils
+# RUN cargo build --target x86_64-unknown-linux-musl --release
 
-WORKDIR /app/bf-model
-RUN cargo build --target x86_64-unknown-linux-musl --release
+# WORKDIR /app/bf-model
+# RUN cargo build --target x86_64-unknown-linux-musl --release
 
 ENV CARGO_BIN_NAME=out
 
