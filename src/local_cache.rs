@@ -1,14 +1,14 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use bf_model::full_update::MarketCache;
+use bf_model::full_update::MarketChange;
 
 pub struct LocalCache {
-    pub cache: HashMap<String, MarketCache>,
+    pub cache: HashMap<String, MarketChange>,
     pub order: VecDeque<String>,
     pub modified_keys: HashSet<String>,
     pub pending_removal: VecDeque<String>,
     pub capacity: usize,
-    pub group: HashMap<String, Vec<MarketCache>>,
+    pub group: HashMap<String, Vec<MarketChange>>,
 }
 
 pub enum PrintMode {
@@ -29,7 +29,7 @@ impl LocalCache {
         }
     }
 
-    pub fn get(&self, key: &str) -> Option<&MarketCache> {
+    pub fn get(&self, key: &str) -> Option<&MarketChange> {
         self.cache.get(key)
     }
     pub fn delete(&mut self, key: &str) {
@@ -41,7 +41,7 @@ impl LocalCache {
         self.modified_keys.extend(self.cache.keys().cloned());
     }
 
-    pub fn insert(&mut self, key: String, value: MarketCache) {
+    pub fn insert(&mut self, key: String, value: MarketChange) {
         if self.cache.contains_key(&key) {
             self.cache.insert(key.clone(), value);
             self.order.retain(|x| x != &key);
@@ -57,7 +57,7 @@ impl LocalCache {
         self.modified_keys.insert(key);
     }
 
-    pub fn createHistory(&mut self, key: String, raw: MarketCache) {
+    pub fn createHistory(&mut self, key: String, raw: MarketChange) {
         if self.group.contains_key(&key) == false {
             self.group.insert(key, vec![raw]);
             return;
@@ -74,7 +74,7 @@ impl LocalCache {
         }
     }
 
-    pub fn entries(&self) -> impl Iterator<Item = (&String, &MarketCache)> {
+    pub fn entries(&self) -> impl Iterator<Item = (&String, &MarketChange)> {
         self.cache.iter()
     }
 

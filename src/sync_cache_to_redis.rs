@@ -1,6 +1,6 @@
 use crate::local_cache::LocalCache;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_key_with_num};
-use bf_model::full_update::MarketCache;
+use bf_model::full_update::MarketChange;
 use futures::future::join_all;
 use redis::aio::MultiplexedConnection;
 use redis::AsyncCommands;
