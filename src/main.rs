@@ -358,7 +358,7 @@ async fn handle_stream_result(
     ) {
         let mut cache = local_cache.lock().await;
         let ref_id = format!("bf_{}", market_change.market_id);
-        println!("market_id {}{:?}", ref_id, market_change.img);
+        // println!("market_id {}{:?}", ref_id, market_change.img);
         if market_change.img.is_none() == false && market_change.img.unwrap() == true {
             // Full snapshot
             cache.insert(ref_id.clone(), market_change.clone());
