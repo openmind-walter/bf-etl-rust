@@ -80,7 +80,7 @@ impl RedisPublisher {
         let shard = self.shard;
         tokio::spawn(async move {
             // Get a multiplexed connection
-            let mut conn = match redis_fe.get_multiplexed_async_connection().await {
+            let mut con_fe = match redis_fe.get_async_connection().await {
                 Ok(con) => con,
                 Err(e) => {
                     eprintln!("Failed to get Redis connection: {}", e);
@@ -88,21 +88,17 @@ impl RedisPublisher {
                 }
             };
 
-            let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-            get_current_subscribed_topics(&mut conn, n_shards, shard, &mut subscribed_market_ids)
-                .await;
-
             // Retrieve a value from Redis of current subscribed
-            // if let Ok(Some(market_ids)) = con_fe.get::<_, Option<String>>("SUBSCRIBED_TOPICS").await
-            // {
-            //     let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-            //     for market_id in market_ids.split(',') {
-            //         if shard == get_shard_key_with_num(market_id, n_shards) {
-            //             subscribed_market_ids.insert(market_id.to_string());
-            //         }
-            //     }
-            //     println!("#Active Topics {:?}", subscribed_market_ids.len());
-            // }
+            if let Ok(Some(market_ids)) = con_fe.get::<_, Option<String>>("SUBSCRIBED_TOPICS").await
+            {
+                let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+                for market_id in market_ids.split(',') {
+                    if shard == get_shard_key_with_num(market_id, n_shards) {
+                        subscribed_market_ids.insert(market_id.to_string());
+                    }
+                }
+                println!("#Active Topics {:?}", subscribed_market_ids.len());
+            }
 
             // drop(con_fe); // Release the multiplexed connection
 
@@ -114,13 +110,6 @@ impl RedisPublisher {
             //     }
             // };
 
-            let con_fe = match redis_fe.get_async_connection().await {
-                Ok(con) => con,
-                Err(e) => {
-                    eprintln!("Failed to get Redis connection: {}", e);
-                    return;
-                }
-            };
             let mut pubsub_con = con_fe.into_pubsub();
             if let Err(e) = pubsub_con.subscribe("SUBSCRIBED_TOPICS").await {
                 eprintln!("Failed to subscribe to SUBSCRIBED_TOPICS: {}", e);
@@ -145,35 +134,21 @@ impl RedisPublisher {
 
                 match topic {
                     "SUBSCRIBED_TOPICS" => {
-                        get_current_subscribed_topics(
-                            &mut conn,
-                            n_shards,
-                            shard,
-                            &mut subscribed_market_ids,
-                        )
-                        .await;
-                        // let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                        // for market_id in market_ids.split(',') {
-                        //     // for market_id in market_ids.split(',').map(|s| s.to_string()) {
-                        //     if shard == get_shard_key_with_num(market_id, n_shards) {
-                        //         subscribed_market_ids.insert(market_id.to_string());
-                        //     }
-                        // }
+                        let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+                        for market_id in market_ids.split(',') {
+                            // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+                            if shard == get_shard_key_with_num(market_id, n_shards) {
+                                subscribed_market_ids.insert(market_id.to_string());
+                            }
+                        }
                         println!("#Active Topics {:?}", subscribed_market_ids.len());
                     }
                     "UNSUBSCRIBED_TOPICS" => {
-                        get_current_subscribed_topics(
-                            &mut conn,
-                            n_shards,
-                            shard,
-                            &mut subscribed_market_ids,
-                        )
-                        .await;
-                        // let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                        // for market_id in market_ids.split(',') {
-                        //     // for market_id in market_ids.split(',').map(|s| s.to_string()) {
-                        //     subscribed_market_ids.remove(market_id);
-                        // }
+                        let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+                        for market_id in market_ids.split(',') {
+                            // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+                            subscribed_market_ids.remove(market_id);
+                        }
                         println!("#Active Topics {:?}", subscribed_market_ids.len());
                     }
                     _ => {}
@@ -298,41 +273,6 @@ impl RedisPublisher {
             //         "Market ID {} is not subscribed. Message not queued.",
             //         market_id
             //     );
-        }
-    }
-}
-
-async fn get_current_subscribed_topics(
-    conn: &mut MultiplexedConnection,
-    n_shards: usize,
-    shard: usize,
-    subscribed_market_ids: &mut HashSet<String>,
-) {
-    match conn.hkeys::<_, Vec<String>>("FEED_TOPICS").await {
-        Ok(feed_keys) => {
-            for feed_key in feed_keys {
-                match conn
-                    .hget::<_, _, Option<String>>("FEED_TOPICS", &feed_key)
-                    .await
-                {
-                    Ok(Some(serialized)) => {
-                        for market_id in serialized.split(',') {
-                            if shard == get_shard_key_with_num(market_id, n_shards) {
-                                subscribed_market_ids.insert(market_id.to_string());
-                            }
-                        }
-                    }
-                    Ok(None) => {
-                        println!("No value found for feed key: {}", feed_key);
-                    }
-                    Err(err) => {
-                        println!("Error retrieving value for feed key {}: {}", feed_key, err);
-                    }
-                }
-            }
-        }
-        Err(err) => {
-            println!("Error retrieving feed keys: {}", err);
         }
     }
 }
