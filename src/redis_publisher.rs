@@ -180,7 +180,7 @@ impl RedisPublisher {
         subscribed_topics.clear(); // Clear existing entries
         subscribed_topics.extend(market_ids.clone()); // Add new entries
 
-        println!("#Topics", subscribed_topics.len());
+        println!("#Topics {}", subscribed_topics.len());
         Ok(market_ids)
     }
 }
