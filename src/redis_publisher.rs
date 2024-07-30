@@ -108,7 +108,7 @@ impl RedisPublisher {
                         println!("Received message on topic: {}", topic);
 
 
-                        if topic == "TOPICS_CHANGED" {
+                        if topic == "SUBSCRIBED_TOPICS" {
                           let market_ids: String = match msg.get_payload() {
                             Ok(payload) => payload,
                             Err(e) => {
