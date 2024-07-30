@@ -358,7 +358,7 @@ async fn handle_stream_result(
     ) {
         let mut cache = local_cache.lock().await;
         let ref_id = format!("bf_{}", market_change.market_id);
-        println!("market_id {}{:?}", ref_id, market_change.img);
+        // println!("market_id {}{:?}", ref_id, market_change.img);
         if market_change.img.is_none() == false && market_change.img.unwrap() == true {
             // Full snapshot
             cache.insert(ref_id.clone(), market_change.clone());
@@ -407,7 +407,7 @@ async fn handle_stream_result(
         // if (f_output.len() > 0) {
         //     panic!("Done.")
         // }
-        println!("Inc {}", ref_id);
+        // println!("Inc {}", ref_id);
         redis_publisher.publish(ref_id.clone(), output).await;
         // publish_to_redis(con_fe, &ref_id, output).await;
     }
