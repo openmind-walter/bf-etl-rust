@@ -134,15 +134,28 @@ impl RedisPublisher {
 
         if is_subscribed {
             if let Err(err) = self.sender.send((market_id, message)).await {
-                log::error!("Failed to queue message for Redis publishing: {:?}", err);
+                println!("Failed to queue message for Redis publishing: {:?}", err);
             }
-        } else {
-            log::warn!(
-                "Market ID {} is not subscribed. Message not queued.",
-                market_id
-            );
         }
     }
+
+    // pub async fn publish(&self, market_id: String, message: String) {
+    //     let is_subscribed = {
+    //         let subscribed_market_ids = self.subscribed_market_ids.lock().await;
+    //         subscribed_market_ids.contains(&market_id)
+    //     };
+
+    //     if is_subscribed {
+    //         if let Err(err) = self.sender.send((market_id, message)).await {
+    //             log::error!("Failed to queue message for Redis publishing: {:?}", err);
+    //         }
+    //     } else {
+    //         log::warn!(
+    //             "Market ID {} is not subscribed. Message not queued.",
+    //             market_id
+    //         );
+    //     }
+    // }
 
     // fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
     //     let redis_client = self.redis_fe.clone();
@@ -306,19 +319,6 @@ impl RedisPublisher {
     //         }
     //     });
     // }
-
-    pub async fn publish(&self, market_id: String, message: String) {
-        let is_subscribed = {
-            let subscribed_market_ids = self.subscribed_market_ids.lock().await;
-            subscribed_market_ids.contains(&market_id)
-        };
-
-        if is_subscribed {
-            if let Err(err) = self.sender.send((market_id, message)).await {
-                println!("Failed to queue message for Redis publishing: {:?}", err);
-            }
-        }
-    }
 
     async fn get_market_ids(
         conn: &mut redis::aio::Connection,
