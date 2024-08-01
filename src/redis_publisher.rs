@@ -89,8 +89,8 @@ impl RedisPublisher {
             };
 
             let mut pubsub_con = con.into_pubsub();
-            pubsub_con.subscribe("SUBSCRIBED_TOPICS").await.unwrap();
-            pubsub_con.subscribe("UNSUBSCRIBED_TOPICS").await.unwrap();
+            pubsub_con.subscribe("SUBSCRIBED").await.unwrap();
+            pubsub_con.subscribe("UNSUBSCRIBED").await.unwrap();
 
             let mut stream = pubsub_con.on_message();
             while let Some(msg) = stream.next().await {
@@ -99,7 +99,7 @@ impl RedisPublisher {
                 let mut subscribed_market_ids = subscribed_market_ids.lock().await;
 
                 match topic {
-                    "SUBSCRIBED_TOPICS" => {
+                    "SUBSCRIBED" => {
                         for market_id in market_ids.split(',') {
                             // for market_id in market_ids.split(',').map(|s| s.to_string()) {
                             if shard == get_shard_key_with_num(market_id, n_shards) {
@@ -111,7 +111,7 @@ impl RedisPublisher {
                             subscribed_market_ids.len()
                         );
                     }
-                    "UNSUBSCRIBED_TOPICS" => {
+                    "UNSUBSCRIBED" => {
                         for market_id in market_ids.split(',') {
                             subscribed_market_ids.remove(market_id);
                         }
