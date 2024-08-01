@@ -77,107 +77,188 @@ impl RedisPublisher {
     }
 
     fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
-        let redis_client = self.redis_fe.clone();
+        let redis_fe = self.redis_fe.clone();
         let n_shards = self.n_shards;
         let shard = self.shard;
-
         tokio::spawn(async move {
-            // Get a connection from the client for pub/sub
-            let mut pubsub_con = match redis_client.get_async_connection().await {
-                Ok(con) => con.into_pubsub(),
+            let con = match redis_fe.get_async_connection().await {
+                Ok(con) => con,
                 Err(e) => {
-                    eprintln!("Failed to get Redis connection: {}", e);
-                    return;
+                    panic!("Failed to get Redis connection: {}", e);
                 }
             };
 
-            if let Err(e) = pubsub_con.subscribe("TOPICS_CHANGED").await {
-                eprintln!("Failed to subscribe to TOPICS_CHANGED: {}", e);
-                return;
-            }
+            let mut pubsub_con = con.into_pubsub();
+            pubsub_con.subscribe("SUBSCRIBED").await.unwrap();
+            pubsub_con.subscribe("UNSUBSCRIBED").await.unwrap();
 
-            // Create an interval for calling get_market_ids every 30 seconds
-            let mut interval = time::interval(Duration::from_secs(30));
+            let mut stream = pubsub_con.on_message();
+            while let Some(msg) = stream.next().await {
+                let topic = msg.get_channel_name();
+                let market_ids: String = msg.get_payload().unwrap();
+                let mut subscribed_market_ids = subscribed_market_ids.lock().await;
 
-            // Stream messages and handle them
-            let mut on_message = pubsub_con.on_message();
-            loop {
-                tokio::select! {
-                    Some(msg) = on_message.next() => {
-                        let topic = msg.get_channel_name();
-                        println!("Received message on topic: {}", topic);
-
-
-                        if topic == "SUBSCRIBED_TOPICS" {
-                          let market_ids: String = match msg.get_payload() {
-                            Ok(payload) => payload,
-                            Err(e) => {
-                                eprintln!("Failed to get payload from message: {:?}", e);
-                                continue;
+                match topic {
+                    "SUBSCRIBED" => {
+                        for market_id in market_ids.split(',') {
+                            // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+                            if shard == get_shard_key_with_num(market_id, n_shards) {
+                                subscribed_market_ids.insert(market_id.to_string());
                             }
-                        };
-                          let mut subscribed_market_ids = subscribed_market_ids.lock().await;
-                          for market_id in market_ids.split(',') {
-                              // for market_id in market_ids.split(',').map(|s| s.to_string()) {
-                              if shard == get_shard_key_with_num(market_id, n_shards) {
-                                  subscribed_market_ids.insert(market_id.to_string());
-                              }
-                          }
-                          println!("#Active Topics {:?}", subscribed_market_ids.len());
-
                         }
-                            // // Get a new connection from the client for commands
-                            // let mut con_fe = match redis_client.get_async_connection().await {
-                            //     Ok(con) => con,
-                            //     Err(e) => {
-                            //         eprintln!("Failed to get Redis connection: {}", e);
-                            //         continue;
-                            //     }
-                            // };
-
-                            // let mut market_ids = subscribed_market_ids.lock().await;
-                            // if let Err(e) = get_market_ids(
-                            //     &mut con_fe,
-                            //     "FEED_TOPICS_*",
-                            //     &mut market_ids,
-                            //     n_shards,
-                            //     shard,
-                            // )
-                            // .await
-                            // {
-                            //     eprintln!("Failed to update market IDs: {}", e);
-                            // }
-                        // }
+                        println!(
+                            "#Subscribed Active Topics {:?}",
+                            subscribed_market_ids.len()
+                        );
                     }
-                    _ = interval.tick() => {
-                        // Periodically call get_market_ids
-                        println!("Fetching all topics from Redis");
-                        let mut con_fe = match redis_client.get_async_connection().await {
-                            Ok(con) => con,
-                            Err(e) => {
-                                eprintln!("Failed to get Redis connection: {}", e);
-                                continue;
-                            }
-                        };
-
-                        let mut market_ids = subscribed_market_ids.lock().await;
-                        if let Err(e) = Self::get_market_ids(
-                            &mut con_fe,
-                            "FEED_TOPICS_*",
-                            &mut market_ids,
-                            n_shards,
-                            shard,
-                        )
-                        .await
-                        {
-                            eprintln!("Failed to update market IDs: {}", e);
+                    "UNSUBSCRIBED" => {
+                        for market_id in market_ids.split(',') {
+                            subscribed_market_ids.remove(market_id);
                         }
-                        drop(con_fe);
+                        println!(
+                            "#UnSubscribed Active Topics {:?}",
+                            subscribed_market_ids.len()
+                        );
                     }
+                    _ => {}
                 }
             }
         });
     }
+
+    pub async fn publish(&self, market_id: String, message: String) {
+        let is_subscribed = {
+            let subscribed_market_ids = self.subscribed_market_ids.lock().await;
+            subscribed_market_ids.contains(&market_id)
+        };
+
+        if is_subscribed {
+            if let Err(err) = self.sender.send((market_id, message)).await {
+                println!("Failed to queue message for Redis publishing: {:?}", err);
+            }
+        }
+    }
+
+    // pub async fn publish(&self, market_id: String, message: String) {
+    //     let is_subscribed = {
+    //         let subscribed_market_ids = self.subscribed_market_ids.lock().await;
+    //         subscribed_market_ids.contains(&market_id)
+    //     };
+
+    //     if is_subscribed {
+    //         if let Err(err) = self.sender.send((market_id, message)).await {
+    //             log::error!("Failed to queue message for Redis publishing: {:?}", err);
+    //         }
+    //     } else {
+    //         log::warn!(
+    //             "Market ID {} is not subscribed. Message not queued.",
+    //             market_id
+    //         );
+    //     }
+    // }
+
+    // fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
+    //     let redis_client = self.redis_fe.clone();
+    //     let n_shards = self.n_shards;
+    //     let shard = self.shard;
+
+    //     tokio::spawn(async move {
+    //         // Get a connection from the client for pub/sub
+    //         let mut pubsub_con = match redis_client.get_async_connection().await {
+    //             Ok(con) => con.into_pubsub(),
+    //             Err(e) => {
+    //                 eprintln!("Failed to get Redis connection: {}", e);
+    //                 return;
+    //             }
+    //         };
+
+    //         // if let Err(e) = pubsub_con.subscribe("TOPICS_CHANGED").await {
+    //         //     eprintln!("Failed to subscribe to TOPICS_CHANGED: {}", e);
+    //         //     return;
+    //         // }
+
+    //         // // Create an interval for calling get_market_ids every 30 seconds
+    //         // let mut interval = time::interval(Duration::from_secs(30));
+
+    //         // Stream messages and handle them
+    //         let mut on_message = pubsub_con.on_message();
+    //         loop {
+    //             tokio::select! {
+    //                 Some(msg) = on_message.next() => {
+    //                     let topic = msg.get_channel_name();
+    //                     println!("Received message on topic: {}", topic);
+
+    //                     if topic == "SUBSCRIBED_TOPICS" {
+    //                       let market_ids: String = match msg.get_payload() {
+    //                         Ok(payload) => payload,
+    //                         Err(e) => {
+    //                             eprintln!("Failed to get payload from message: {:?}", e);
+    //                             continue;
+    //                         }
+    //                     };
+    //                       let mut subscribed_market_ids = subscribed_market_ids.lock().await;
+    //                       for market_id in market_ids.split(',') {
+    //                           // for market_id in market_ids.split(',').map(|s| s.to_string()) {
+    //                           if shard == get_shard_key_with_num(market_id, n_shards) {
+    //                               subscribed_market_ids.insert(market_id.to_string());
+    //                           }
+    //                       }
+    //                       println!("#Active Topics {:?}", subscribed_market_ids.len());
+
+    //                     }
+    //                         // // Get a new connection from the client for commands
+    //                         // let mut con_fe = match redis_client.get_async_connection().await {
+    //                         //     Ok(con) => con,
+    //                         //     Err(e) => {
+    //                         //         eprintln!("Failed to get Redis connection: {}", e);
+    //                         //         continue;
+    //                         //     }
+    //                         // };
+
+    //                         // let mut market_ids = subscribed_market_ids.lock().await;
+    //                         // if let Err(e) = get_market_ids(
+    //                         //     &mut con_fe,
+    //                         //     "FEED_TOPICS_*",
+    //                         //     &mut market_ids,
+    //                         //     n_shards,
+    //                         //     shard,
+    //                         // )
+    //                         // .await
+    //                         // {
+    //                         //     eprintln!("Failed to update market IDs: {}", e);
+    //                         // }
+    //                     // }
+    //                 }
+    //                 // _ = {}
+    //                 // interval.tick() => {
+    //                 //     // Periodically call get_market_ids
+    //                 //     println!("Fetching all topics from Redis");
+    //                 //     let mut con_fe = match redis_client.get_async_connection().await {
+    //                 //         Ok(con) => con,
+    //                 //         Err(e) => {
+    //                 //             eprintln!("Failed to get Redis connection: {}", e);
+    //                 //             continue;
+    //                 //         }
+    //                 //     };
+
+    //                 //     let mut market_ids = subscribed_market_ids.lock().await;
+    //                 //     if let Err(e) = Self::get_market_ids(
+    //                 //         &mut con_fe,
+    //                 //         "FEED_TOPICS_*",
+    //                 //         &mut market_ids,
+    //                 //         n_shards,
+    //                 //         shard,
+    //                 //     )
+    //                 //     .await
+    //                 //     {
+    //                 //         eprintln!("Failed to update market IDs: {}", e);
+    //                 //     }
+    //                 //     drop(con_fe);
+    //                 // }
+    //             }
+    //         }
+    //     });
+    // }
 
     // fn start_subscription_task(&self, subscribed_market_ids: Arc<Mutex<HashSet<String>>>) {
     //     let redis_client = self.redis_fe.clone();
@@ -238,19 +319,6 @@ impl RedisPublisher {
     //         }
     //     });
     // }
-
-    pub async fn publish(&self, market_id: String, message: String) {
-        let is_subscribed = {
-            let subscribed_market_ids = self.subscribed_market_ids.lock().await;
-            subscribed_market_ids.contains(&market_id)
-        };
-
-        if is_subscribed {
-            if let Err(err) = self.sender.send((market_id, message)).await {
-                println!("Failed to queue message for Redis publishing: {:?}", err);
-            }
-        }
-    }
 
     async fn get_market_ids(
         conn: &mut redis::aio::Connection,
