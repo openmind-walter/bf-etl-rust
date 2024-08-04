@@ -1,4 +1,4 @@
 cp Dockerfile ..
 cd ..
-docker build . -t bf-etl-rust:latest
+docker build . -t $1
 
