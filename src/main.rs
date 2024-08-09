@@ -398,18 +398,12 @@ async fn handle_stream_result(
             }
         }
         let mut mc = snapshot.unwrap().clone();
-        merge_market_change(&mut mc, &market_change);
-        let mc_clone = mc.clone();
-        cache.insert(ref_id.clone(), mc);
-        let output = transform_market_change(&mc_clone);
-        // let f_output = format!("{}", output);
-        // println!("{}", f_output);
-        // if (f_output.len() > 0) {
-        //     panic!("Done.")
-        // }
-        // println!("Inc {}", ref_id);
-        redis_publisher.publish(ref_id.clone(), output).await;
-        // publish_to_redis(con_fe, &ref_id, output).await;
+        if merge_market_change(&mut mc, &market_change) {
+            let mc_clone = mc.clone();
+            cache.insert(ref_id.clone(), mc);
+            let output = transform_market_change(&mc_clone);
+            redis_publisher.publish(ref_id.clone(), output).await;
+        }
     }
     n_msg
 }
