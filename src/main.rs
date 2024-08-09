@@ -230,7 +230,7 @@ async fn handle_stream_result(
     let mut n_msg = 0;
     for stream in result.keys {
         n_msg = stream.ids.len();
-        println!("# msg {} {}", stream.key, n_msg);
+        println!("{} {}", stream.key, n_msg);
         let s_ids = stream.ids.clone();
 
         for message in stream.ids {
