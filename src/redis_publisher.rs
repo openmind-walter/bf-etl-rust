@@ -64,14 +64,14 @@ impl RedisPublisher {
                 })
                 .await;
 
-                match result {
-                    Ok(_) => log::info!("Message published to Redis topic: {}", market_id),
-                    Err(err) => log::error!(
-                        "Failed to publish message to Redis topic after retries: {}{:?}",
-                        market_id,
-                        err
-                    ),
-                }
+                // match result {
+                //     Ok(_) => log::info!("Message published to Redis topic: {}", market_id),
+                //     Err(err) => log::error!(
+                //         "Failed to publish message to Redis topic after retries: {}{:?}",
+                //         market_id,
+                //         err
+                //     ),
+                // }
             }
         });
     }

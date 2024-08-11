@@ -1,12 +1,12 @@
 use crate::local_cache::LocalCache;
-use bf_common_utils::shard_key::{get_shard_hash, get_shard_key_with_num};
-use bf_model::full_update::MarketChange;
-use futures::future::join_all;
+use bf_common_utils::shard_key::get_shard_hash;
+// use bf_common_utils::shard_key::get_shard_hash;
+// use bf_model::full_update::MarketChange;
+// use futures::future::join_all;
 use redis::aio::MultiplexedConnection;
 use redis::AsyncCommands;
 use std::env;
 use std::sync::Arc;
-use tokio::signal;
 use tokio::sync::{mpsc, Mutex, Notify};
 use tokio::time::{interval, Duration};
 
@@ -107,10 +107,10 @@ pub async fn sync_cache(
                 let redis_hash_key = get_shard_hash(&key, n_shards);
                 let result: redis::RedisResult<()> =
                     redis_con_clone.hset(redis_hash_key, &key, serialized).await;
-                if result.is_ok() {
-                    log::info!("Successfully synced key {} to Redis", key);
-                } else {
-                    log::error!("Failed to sync key {} to Redis", key);
+                if !result.is_ok() {
+                    //     log::info!("Successfully synced key {} to Redis", key);
+                    // } else {
+                    println!("Failed to sync key {} to Redis", key);
                 }
             }));
         }
@@ -119,7 +119,8 @@ pub async fn sync_cache(
     // Wait for all tasks to complete
     for task in tasks {
         if let Err(err) = task.await {
-            log::error!("Task failed: {:?}", err);
+            println!("Task failed: {:?}", err);
+            // log::error!("Task failed: {:?}", err);
         }
     }
 }

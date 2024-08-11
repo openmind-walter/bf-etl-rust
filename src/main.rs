@@ -2,9 +2,7 @@ pub mod local_cache;
 // pub mod sync_cache_to_memcached;
 pub mod sync_cache_to_redis;
 
-use async_std::stream;
 use bf_common_utils::merge_market_change::{self, merge_market_change};
-use bf_common_utils::retrieve_market_change;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_model::full_update::{getMarketChange, transform_market_change, MarketChange};
 use ctrlc;
@@ -33,7 +31,7 @@ use sync_cache_to_redis::sync_cache_to_redis;
 #[tokio::main]
 async fn main() {
     dotenv().ok();
-    env_logger::init();
+    // env_logger::init();
 
     let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
@@ -175,8 +173,8 @@ async fn read_from_stream(
                 // }
             }
             Err(err) => {
-                log::error!("Error reading from stream: {:?}", err);
-                panic!("Redis Error")
+                // log::error!("Redis Error reading from stream: {:?}", err);
+                panic!("Redis Error reading from stream: {:?}", err)
             }
         }
         // println!("looping...");
