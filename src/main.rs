@@ -68,16 +68,6 @@ async fn main() {
     let sync_task = tokio::spawn(async move {
         sync_cache_to_redis(local_cache_clone, redis_be_cloned, notify_clone).await;
     });
-    // Listen for the Ctrl+C signal and notify for shutdown
-    // tokio::spawn({
-    //     let notify_clone = notify.clone();
-    //     async move {
-    //         signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
-    //         println!("Ctrl+C received, notifying for shutdown...");
-    //         notify_clone.notify_one();
-    //     }
-    // });
-
     read_from_stream(
         &stream_key,
         redis_be,
@@ -108,29 +98,12 @@ async fn read_from_stream(
         // .get_connection()
         .await
         .expect("Failed to connect to Redis BE");
-    // let mut con_be = redis_be
-    //     .get_connection()
-    //     // .get_multiplexed_async_connection()
-    //     // .await
-    //     .expect("Failed to connect to Redis BE");
     let con_fe = redis_fe
         .get_multiplexed_async_connection()
-        // .get_connection()
         .await
         .expect("Failed to connect to Redis FE");
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
     let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe, n_shards, shard);
-
-    // Stream details
-    // let group_name = "tgrp";
-    // let consumer_name = "consumer1";
-
-    // let created: Result<(), _> = con_be
-    //     .xgroup_create_mkstream(stream_key, group_name, "0-0")
-    //     .await;
-    // if let Err(e) = created {
-    //     println!("Group already exists: {e:?}")
-    // }
 
     let mut last_id = "0".to_string();
 
@@ -144,7 +117,7 @@ async fn read_from_stream(
                 &[last_id.clone()],
                 &redis::streams::StreamReadOptions::default()
                     .count(n_msg)
-                    .block(5000), //.group(group_name, consumer_name),
+                    .block(500), //.group(group_name, consumer_name),
             )
             .await
         {
@@ -160,57 +133,13 @@ async fn read_from_stream(
                     n_shards,
                 )
                 .await;
-                // if n_msg >= 50 && n_msg < 100 && msgs == n_msg {
-                //     n_msg = (n_msg as f32 * 1.20) as usize;
-                //     if n_msg > 100 {
-                //         n_msg = 100;
-                //     }
-                // } else if n_msg > 50 && msgs < n_msg {
-                //     n_msg = (n_msg as f32 * 0.90) as usize;
-                //     if n_msg < 50 {
-                //         n_msg = 50;
-                //     }
-                // }
             }
             Err(err) => {
                 // log::error!("Redis Error reading from stream: {:?}", err);
-                panic!("Redis Error reading from stream: {:?}", err)
+                println!("Redis Error reading from stream: {:?}", err);
+                std::process::exit(1);
             }
         }
-        // println!("looping...");
-        // // sync_cache(local_cache.clone(), redis_be).await;
-        // let cache = local_cache.lock().await;
-        // // cache.print_group(PrintMode::ByKey("bf_1.230826130".to_string()));
-        // for (key, entries) in cache.group.iter() {
-        //     println!("Key: {} {}", key, entries.len());
-        //     let mut i: i32 = 0;
-        //     let mut market_snapshot = None;
-        //     for entry in entries {
-        //         i = i + 1;
-        //         let fname = format!("/tmp/bf/{}_{}", key, i);
-        //         if i == 1 {
-        //             market_snapshot = Some(entry.clone());
-        //             write_market_change_to_file(&entry, &fname);
-        //             // let output = transform_market_change(&market_snapshot.clone().unwrap());
-        //             // // println!("Output {}", output);
-        //             continue;
-        //         }
-        //         write_market_change_to_file(&entry, &fname);
-        //         if let Some(snapshot) = &mut market_snapshot {
-        //             // Merge the current entry into the existing snapshot
-        //             merge_market_change(snapshot, &entry);
-        //             market_snapshot = Some(snapshot.clone());
-        //         }
-        //         let fname = format!("/tmp/bf/{}_{}_merged", key, i);
-        //         write_market_change_to_file(&market_snapshot.clone().unwrap(), &fname);
-        //         // let snapshot = merge_market_change(&mut market_snapshot.unwrap().clone(), &entry);
-        //         // market_snapshot = Some(snapshot.clone());
-        //         // println!("Writtend {}", fname);
-        //         // println!("  {}", entry);
-        //     }
-        // }
-
-        // break;
     }
 }
 
