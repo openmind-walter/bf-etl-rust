@@ -330,6 +330,7 @@ dependencies = [
  "chrono-tz",
  "env_logger",
  "log",
+ "openssl",
  "redis",
  "reqwest",
  "rustls",
@@ -450,6 +451,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-targets 0.52.6",
 ]
