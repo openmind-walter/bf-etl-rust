@@ -288,8 +288,8 @@ async fn handle_stream_result(
         // println!("market_id {}{:?}", ref_id, market_change.img);
         if market_change.img.is_none() == false && market_change.img.unwrap() == true {
             // Full snapshot
+            cache.delete(&ref_id.clone()); // Remove from local cache
             cache.insert(ref_id.clone(), market_change.clone());
-            // cache.delete(&ref_id.clone()); // Remove from local cache
             // Store it in Redis
             let redis_hash_key = get_shard_hash(&ref_id, n_shards);
             let serialized = format!("{}", market_change);
