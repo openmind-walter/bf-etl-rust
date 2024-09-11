@@ -2,29 +2,23 @@ pub mod local_cache;
 // pub mod sync_cache_to_memcached;
 pub mod sync_cache_to_redis;
 
-use bf_common_utils::merge_market_change::{self, merge_market_change};
+use bf_common_utils::merge_market_change::merge_market_change;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
-use bf_model::full_update::{getMarketChange, transform_market_change, MarketChange};
+use bf_model::full_update::{transform_market_change, MarketChange};
 use ctrlc;
 use dotenv::dotenv;
 // use memcache::Client as MemcachedClient;
 use redis::aio::MultiplexedConnection;
-use redis::streams::{StreamId, StreamKey, StreamReadReply};
-use redis::{AsyncCommands, Client as RedisClient, Commands, Connection, RedisResult};
+use redis::streams::{StreamId, StreamReadReply};
+use redis::{AsyncCommands, Client as RedisClient, Commands};
 use redis_publisher::RedisPublisher;
-use serde::ser;
-use serde_json::{Serializer, Value as JsonValue};
 use std::env;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
-use tokio::signal;
+use std::sync::Arc;
 use tokio::sync::{Mutex, Notify};
 
 pub mod redis_publisher;
 use bf_common_utils::retrieve_market_change::retrieve_market_change;
-use local_cache::{LocalCache, PrintMode};
+use local_cache::LocalCache;
 // use sync_cache_to_memcached::sync_cache_to_memcached;
 use sync_cache_to_redis::sync_cache_to_redis;
 
@@ -93,15 +87,20 @@ async fn read_from_stream(
     shard: usize,
 ) {
     println!("Connecting to BE");
-    let mut con_be = redis_be
-        .get_multiplexed_async_connection()
-        // .get_connection()
-        .await
-        .expect("Failed to connect to Redis BE");
+    let mut con_be_poller = redis_be.get_connection().unwrap_or_else(|err| {
+        eprintln!("Failed to establish Redis connection: {}", err);
+        std::process::exit(1); // Exit the program with an error code
+    });
+
     let con_fe = redis_fe
         .get_multiplexed_async_connection()
         .await
         .expect("Failed to connect to Redis FE");
+    let mut con_be = redis_be
+        .get_multiplexed_async_connection()
+        // .get_connection()
+        .await
+        .unwrap();
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
     let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe, n_shards, shard);
 
@@ -109,9 +108,9 @@ async fn read_from_stream(
 
     println!("Reading from Stream {}", &stream_key);
 
-    let mut n_msg = 100;
+    let n_msg = 100;
     loop {
-        match con_be
+        match con_be_poller
             .xread_options(
                 &[stream_key],
                 &[last_id.clone()],
@@ -119,7 +118,7 @@ async fn read_from_stream(
                     .count(n_msg)
                     .block(500), //.group(group_name, consumer_name),
             )
-            .await
+            // .await
         {
             Ok(result) => {
                 let msgs = handle_stream_result(
