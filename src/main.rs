@@ -103,8 +103,8 @@ async fn read_from_stream(
     //     // .get_connection()
     //     .await
     //     .unwrap();
-    let mut con_be = redis_fe.get_connection().unwrap_or_else(|err| {
-        eprintln!("Failed to establish Redis FE connection: {}", err);
+    let mut con_be = redis_be.get_connection().unwrap_or_else(|err| {
+        eprintln!("Failed to establish Redis BE connection: {}", err);
         std::process::exit(1); // Exit the program with an error code
     });
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
