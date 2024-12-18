@@ -27,7 +27,7 @@ async fn main() {
     dotenv().ok();
     // env_logger::init();
 
-    let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
+    let redis_be_url = env::var("REDIS_STREAMS_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
     let n_shards = env::var("N_SHARDS")
         .unwrap_or_else(|_| "1".to_string())
@@ -101,7 +101,7 @@ async fn read_from_stream(
     //     // .get_connection()
     //     .await
     //     .unwrap();
-    let mut con_be = redis_fe.get_connection().unwrap_or_else(|err| {
+    let mut con_be = redis_be.get_connection().unwrap_or_else(|err| {
         eprintln!("Failed to establish Redis FE connection: {}", err);
         std::process::exit(1); // Exit the program with an error code
     });
