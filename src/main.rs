@@ -96,9 +96,11 @@ async fn read_from_stream(
     n_shards: usize,
     shard: usize,
 ) {
+    let redis_be_url = env::var("REDIS_STREAMS_URL").expect("REDIS_STREAMS_URL not set");
+
     // Create the Redis pool configuration
     let redis_cfg = RedisConfig {
-        url: Some(redis_be.get_connection_info().addr.to_string()), // Update with your Redis URL
+        url: Some(redis_be_url.to_string()), // Update with your Redis URL
         pool: Some(PoolConfig {
             max_size: n_shards,
             ..Default::default()
