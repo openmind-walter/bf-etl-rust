@@ -17,6 +17,7 @@ use redis::streams::{StreamId, StreamReadReply};
 use redis::{Client as RedisClient, Commands};
 use redis_publisher::RedisPublisher;
 use std::env;
+use std::process::exit;
 use std::sync::Arc;
 use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinHandle;
@@ -30,6 +31,7 @@ use deadpool_redis::{
     redis::{cmd, AsyncCommands, FromRedisValue},
     Config as RedisConfig, Connection, Pool, PoolConfig, Runtime,
 };
+use tokio::time::{sleep, Duration as TokioDuration};
 
 use sync_cache_to_redis::sync_cache_to_redis;
 #[tokio::main]
@@ -61,11 +63,15 @@ async fn main() {
     // let memcached_cloned = memcached.clone();
 
     let redis_be_cloned = redis_be.clone();
+    let redis_be_cloned_1 = redis_be.clone();
 
     let local_cache = Arc::new(Mutex::new(LocalCache::new(5000)));
     let local_cache_clone = Arc::clone(&local_cache);
     // Create the notify instance for graceful shutdown
     let notify = Arc::new(Notify::new());
+    tokio::spawn(async move {
+        let _ = subscribe_to_redis_topics(redis_be_cloned_1).await;
+    });
 
     // Clone necessary references for the sync task
     let notify_clone = notify.clone();
@@ -332,4 +338,64 @@ async fn process_mc(
         let output = transform_market_change(&mc_clone);
         redis_publisher.publish(ref_id.clone(), output).await;
     }
+}
+
+async fn subscribe_to_redis_topics(
+    redis_client: RedisClient,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        match redis_client.get_async_connection().await {
+            Ok(con) => {
+                let mut pubsub = con.into_pubsub();
+
+                // List of topics to subscribe
+                let topics = ["RESTARTING"];
+
+                // Subscribe to initial topics
+                for &topic in &topics {
+                    pubsub.subscribe(topic).await?;
+                    println!("Subscribed to {}", topic);
+                }
+
+                // Reset attempt counter on successful connection
+                attempt = 0;
+
+                // Continuously listen for messages
+                while let Some(msg) = pubsub.on_message().next().await {
+                    if let Err(e) = handle_message(msg).await {
+                        eprintln!("Error handling message: {}", e);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!(
+                    "Failed to connect to Redis: {}. Retrying... (Attempt {})",
+                    e, attempt
+                );
+
+                // Implement exponential backoff with a maximum delay
+                let delay = (attempt as u64).min(1); // Cap at 64 seconds
+                sleep(TokioDuration::from_secs(
+                    2u64.pow(delay.try_into().unwrap()),
+                ))
+                .await;
+            }
+        }
+    }
+}
+
+async fn handle_message(msg: redis::Msg) -> Result<(), String> {
+    let payload: String = msg
+        .get_payload()
+        .map_err(|e| format!("Failed to get payload: {}", e))?;
+    let channel = msg.get_channel_name();
+
+    if channel == "RESTARTING" {
+        eprintln!("RESTARTING {} {}", channel, payload);
+        panic!("Exiting...due to RESTARTING");
+        // exit(1);
+    }
+    Ok(())
 }
