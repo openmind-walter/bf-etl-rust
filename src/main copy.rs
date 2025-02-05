@@ -27,7 +27,7 @@ async fn main() {
     dotenv().ok();
     // env_logger::init();
 
-    let redis_be_url = env::var("REDIS_BE_URL").expect("REDIS_BE_URL not set");
+    let redis_be_url = env::var("REDIS_STREAMS_URL").expect("REDIS_BE_URL not set");
     let redis_fe_url = env::var("REDIS_FE_URL").expect("REDIS_FE_URL not set");
     let n_shards = env::var("N_SHARDS")
         .unwrap_or_else(|_| "1".to_string())
@@ -101,7 +101,7 @@ async fn read_from_stream(
     //     // .get_connection()
     //     .await
     //     .unwrap();
-    let mut con_be = redis_fe.get_connection().unwrap_or_else(|err| {
+    let mut con_be = redis_be.get_connection().unwrap_or_else(|err| {
         eprintln!("Failed to establish Redis FE connection: {}", err);
         std::process::exit(1); // Exit the program with an error code
     });
@@ -191,64 +191,63 @@ async fn handle_stream_result(
             let _ = con_be.xdel::<&str, &std::string::String, String>(stream_key, &id_strs);
             // .await;
         }
-        return n_msg;
     }
+    return n_msg;
+}
 
-    async fn process_mc(
-        market_change: MarketChange,
-        con_be: &mut Connection,
-        local_cache: Arc<Mutex<LocalCache>>,
-        redis_publisher: RedisPublisher,
-        n_shards: usize,
-    ) {
-        let mut cache = local_cache.lock().await;
-        let ref_id = format!("bf_{}", market_change.market_id);
-        // println!("market_id {}{:?}", ref_id, market_change.img);
-        if market_change.img.is_none() == false && market_change.img.unwrap() == true {
-            // Full snapshot
-            cache.delete(&ref_id.clone()); // Remove from local cache
-            cache.insert(ref_id.clone(), market_change.clone());
-            // Store it in Redis
-            let redis_hash_key = get_shard_hash(&ref_id, n_shards);
-            let serialized = format!("{}", market_change);
-            let _: redis::RedisResult<()> = con_be.hset(redis_hash_key, &ref_id, serialized);
+async fn process_mc(
+    market_change: MarketChange,
+    con_be: &mut Connection,
+    local_cache: Arc<Mutex<LocalCache>>,
+    redis_publisher: RedisPublisher,
+    n_shards: usize,
+) {
+    let mut cache = local_cache.lock().await;
+    let ref_id = format!("bf_{}", market_change.market_id);
+    // println!("market_id {}{:?}", ref_id, market_change.img);
+    if market_change.img.is_none() == false && market_change.img.unwrap() == true {
+        // Full snapshot
+        cache.delete(&ref_id.clone()); // Remove from local cache
+        cache.insert(ref_id.clone(), market_change.clone());
+        // Store it in Redis
+        let redis_hash_key = get_shard_hash(&ref_id, n_shards);
+        let serialized = format!("{}", market_change);
+        let _: redis::RedisResult<()> = con_be.hset(redis_hash_key, &ref_id, serialized);
 
-            let output = transform_market_change(&market_change);
-            // let f_output = format!("{}", output);
-            println!("Full {}", ref_id);
-            // println!("FullRaw {}", obj);
-            redis_publisher.publish(ref_id.clone(), output).await;
-            return;
-        }
-        // Incremental Update
-        let mut snapshot = cache.get(&ref_id);
-        let mut external_cached_obj = None;
-        if snapshot.is_none() {
-            external_cached_obj = match retrieve_market_change(con_be, &ref_id, n_shards).await {
-                Some(mc) => Some(mc),
-                None => {
-                    println!("TODO: Market Not Found {}", ref_id);
-                    // eprintln!("Error retrieving market cache: {:?}", ;
-                    return;
-                }
-            };
-            // external_cached_obj = retrieve_market_change(redis_con, &ref_id).await.unwrap();
-            if external_cached_obj.is_none() {
-                //This should never happen
+        let output = transform_market_change(&market_change);
+        // let f_output = format!("{}", output);
+        println!("Full {}", ref_id);
+        // println!("FullRaw {}", obj);
+        redis_publisher.publish(ref_id.clone(), output).await;
+        return;
+    }
+    // Incremental Update
+    let mut snapshot = cache.get(&ref_id);
+    let mut external_cached_obj = None;
+    if snapshot.is_none() {
+        external_cached_obj = match retrieve_market_change(con_be, &ref_id, n_shards).await {
+            Some(mc) => Some(mc),
+            None => {
                 println!("TODO: Market Not Found {}", ref_id);
+                // eprintln!("Error retrieving market cache: {:?}", ;
                 return;
             }
-            if let Some(ref external_cached_obj) = external_cached_obj {
-                snapshot = Some(external_cached_obj);
-            }
+        };
+        // external_cached_obj = retrieve_market_change(redis_con, &ref_id).await.unwrap();
+        if external_cached_obj.is_none() {
+            //This should never happen
+            println!("TODO: Market Not Found {}", ref_id);
+            return;
         }
-        let mut mc = snapshot.unwrap().clone();
-        if merge_market_change(&mut mc, &market_change) {
-            let mc_clone = mc.clone();
-            cache.insert(ref_id.clone(), mc);
-            let output = transform_market_change(&mc_clone);
-            redis_publisher.publish(ref_id.clone(), output).await;
+        if let Some(ref external_cached_obj) = external_cached_obj {
+            snapshot = Some(external_cached_obj);
         }
     }
-    n_msg
+    let mut mc = snapshot.unwrap().clone();
+    if merge_market_change(&mut mc, &market_change) {
+        let mc_clone = mc.clone();
+        cache.insert(ref_id.clone(), mc);
+        let output = transform_market_change(&mc_clone);
+        redis_publisher.publish(ref_id.clone(), output).await;
+    }
 }
