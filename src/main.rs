@@ -335,7 +335,12 @@ async fn process_mc(
     if merge_market_change(&mut mc, &market_change) {
         let mc_clone = mc.clone();
         cache.insert(ref_id.clone(), mc);
+        let redis_hash_key = get_shard_hash(&ref_id, n_shards);
+        let serialized = format!("{}", mc_clone);
         let output = transform_market_change(&mc_clone);
+        let _ = con_be
+            .hset::<std::string::String, &std::string::String, std::string::String, String>(redis_hash_key, &ref_id, serialized)
+            .await;
         redis_publisher.publish(ref_id.clone(), output).await;
     }
 }
