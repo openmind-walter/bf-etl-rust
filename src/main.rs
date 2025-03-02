@@ -334,14 +334,35 @@ async fn process_mc(
     let mut mc = snapshot.unwrap().clone();
     if merge_market_change(&mut mc, &market_change) {
         let mc_clone = mc.clone();
-        //cache.insert(ref_id.clone(), mc);
-        // let redis_hash_key = get_shard_hash(&ref_id, n_shards);
-        // let serialized = format!("{}", mc_clone);
+        //cache.insert(ref_id.clone(), mc); 
+        let redis_hash_key = get_shard_hash(&ref_id, n_shards);
+        let serialized = format!("{}", mc_clone);
         let output = transform_market_change(&mc_clone);
         // let _ = con_be
         //     .hset::<std::string::String, &std::string::String, std::string::String, String>(redis_hash_key, &ref_id, serialized)
         //     .await;
         redis_publisher.publish(ref_id.clone(), output).await;
+
+        // let serialized = format!("{}", mc);
+        // let mut redis_con_clone = con_be.clone();
+        // let result: redis::RedisResult<()> =
+        // con_be
+        //     .hset::<std::string::String, &std::string::String, std::string::String, String>(redis_hash_key, &ref_id, serialized)
+        //     .await;
+        // // con_be.hset(redis_hash_key, &ref_id, serialized).await;
+        // if !result.is_ok() {
+        //     //     log::info!("Successfully synced key {} to Redis", key);
+        //     // } else {
+        //     println!("Failed to sync key {} to Redis", ref_id);
+        // }
+        let result: deadpool_redis::redis::RedisResult<()> = con_be
+            .hset::<String, &String, String, String>(redis_hash_key, &ref_id, serialized)
+            .await
+            .map(|_| ()); // Convert `Result<String, RedisError>` to `Result<(), RedisError>`
+
+        if result.is_err() {
+            println!("Failed to sync key {} to Redis", ref_id);
+        }
     }
 }
 
