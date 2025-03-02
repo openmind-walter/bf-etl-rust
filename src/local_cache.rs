@@ -43,6 +43,7 @@ impl LocalCache {
 
     pub fn insert(&mut self, key: String, value: MarketChange) {
         if self.cache.contains_key(&key) {
+            self.cache.remove(&key.clone());
             self.cache.insert(key.clone(), value);
             self.order.retain(|x| x != &key);
         } else {
