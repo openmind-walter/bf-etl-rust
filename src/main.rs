@@ -289,7 +289,7 @@ async fn process_mc(
     if market_change.img.is_none() == false && market_change.img.unwrap() == true {
         // Full snapshot
         //cache.delete(&ref_id.clone()); // Remove from local cache
-        cache.insert(ref_id.clone(), market_change.clone());
+        // cache.insert(ref_id.clone(), market_change.clone());
         // Store it in Redis
         let redis_hash_key = get_shard_hash(&ref_id, n_shards);
         let serialized = format!("{}", market_change);
@@ -334,7 +334,7 @@ async fn process_mc(
     let mut mc = snapshot.unwrap().clone();
     if merge_market_change(&mut mc, &market_change) {
         let mc_clone = mc.clone();
-        cache.insert(ref_id.clone(), mc);
+        //cache.insert(ref_id.clone(), mc);
         // let redis_hash_key = get_shard_hash(&ref_id, n_shards);
         // let serialized = format!("{}", mc_clone);
         let output = transform_market_change(&mc_clone);
