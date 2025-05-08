@@ -58,22 +58,22 @@ impl LocalCache {
         self.modified_keys.insert(key);
     }
 
-    pub fn createHistory(&mut self, key: String, raw: MarketChange) {
-        if self.group.contains_key(&key) == false {
-            self.group.insert(key, vec![raw]);
-            return;
-        }
-        let v = self.group.get_mut(&key);
-        if let Some(v_obj) = v {
-            v_obj.push(raw)
-        }
-    }
-    pub fn remove_synced_key(&mut self, key: &str) {
-        if let Some(pos) = self.pending_removal.iter().position(|x| x == key) {
-            self.pending_removal.remove(pos);
-            self.cache.remove(key);
-        }
-    }
+    // pub fn createHistory(&mut self, key: String, raw: MarketChange) {
+    //     if self.group.contains_key(&key) == false {
+    //         self.group.insert(key, vec![raw]);
+    //         return;
+    //     }
+    //     let v = self.group.get_mut(&key);
+    //     if let Some(v_obj) = v {
+    //         v_obj.push(raw)
+    //     }
+    // }
+    // pub fn remove_synced_key(&mut self, key: &str) {
+    //     if let Some(pos) = self.pending_removal.iter().position(|x| x == key) {
+    //         self.pending_removal.remove(pos);
+    //         self.cache.remove(key);
+    //     }
+    // }
 
     pub fn entries(&self) -> impl Iterator<Item = (&String, &MarketChange)> {
         self.cache.iter()

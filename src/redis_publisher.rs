@@ -1,10 +1,9 @@
 use bf_common_utils::shard_key::get_shard_key_with_num;
 use redis::aio::MultiplexedConnection;
-use redis::{AsyncCommands, AsyncIter, Client, Connection, RedisResult};
+use redis::{AsyncCommands, Client};
 use std::collections::HashSet;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
-use tokio::time::{self, Duration};
 use tokio_retry::strategy::{jitter, ExponentialBackoff};
 use tokio_retry::Retry;
 use tokio_stream::StreamExt;
@@ -51,7 +50,7 @@ impl RedisPublisher {
                     .map(jitter) // Add jitter to delays
                     .take(5); // Number of retries
 
-                let result = Retry::spawn(retry_strategy, || {
+                let _result = Retry::spawn(retry_strategy, || {
                     let con_fe = con_fe.clone();
                     let market_id = market_id.clone();
                     let message = message.clone();
@@ -320,43 +319,43 @@ impl RedisPublisher {
     //     });
     // }
 
-    async fn get_market_ids(
-        conn: &mut redis::aio::Connection,
-        pattern: &str,
-        subscribed_topics: &mut HashSet<String>,
-        n_shards: usize,
-        shard: usize,
-    ) -> RedisResult<HashSet<String>> {
-        let mut market_ids = HashSet::new();
+    // async fn get_market_ids(
+    //     conn: &mut redis::aio::Connection,
+    //     pattern: &str,
+    //     subscribed_topics: &mut HashSet<String>,
+    //     n_shards: usize,
+    //     shard: usize,
+    // ) -> RedisResult<HashSet<String>> {
+    //     let mut market_ids = HashSet::new();
 
-        // Collect all keys
-        let mut keys = Vec::new();
-        {
-            let mut async_iter: AsyncIter<String> = conn.scan_match(pattern).await?;
-            while let Some(key) = async_iter.next_item().await {
-                keys.push(key);
-            }
-        } // End the mutable borrow of `conn` here
+    //     // Collect all keys
+    //     let mut keys = Vec::new();
+    //     {
+    //         let mut async_iter: AsyncIter<String> = conn.scan_match(pattern).await?;
+    //         while let Some(key) = async_iter.next_item().await {
+    //             keys.push(key);
+    //         }
+    //     } // End the mutable borrow of `conn` here
 
-        // Retrieve values for collected keys
-        for key in keys {
-            let serialized: Option<String> = conn.get(&key).await?;
-            if let Some(serialized) = serialized {
-                for market_id in serialized.split(',') {
-                    if shard == get_shard_key_with_num(market_id, n_shards) {
-                        market_ids.insert(market_id.to_string());
-                    }
-                }
-            }
-        }
+    //     // Retrieve values for collected keys
+    //     for key in keys {
+    //         let serialized: Option<String> = conn.get(&key).await?;
+    //         if let Some(serialized) = serialized {
+    //             for market_id in serialized.split(',') {
+    //                 if shard == get_shard_key_with_num(market_id, n_shards) {
+    //                     market_ids.insert(market_id.to_string());
+    //                 }
+    //             }
+    //         }
+    //     }
 
-        // Update the subscribed_topics
-        subscribed_topics.clear(); // Clear existing entries
-        subscribed_topics.extend(market_ids.clone()); // Add new entries
+    //     // Update the subscribed_topics
+    //     subscribed_topics.clear(); // Clear existing entries
+    //     subscribed_topics.extend(market_ids.clone()); // Add new entries
 
-        println!("#Topics {}", subscribed_topics.len());
-        Ok(market_ids)
-    }
+    //     println!("#Topics {}", subscribed_topics.len());
+    //     Ok(market_ids)
+    // }
 
     // fn get_shard_key_with_num(market_id: &str, n_shards: usize) -> usize {
     //     // Placeholder function to determine shard key

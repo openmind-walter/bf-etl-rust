@@ -4,7 +4,6 @@ pub mod sync_cache_to_redis;
 use bf_common_utils::merge_market_change::merge_market_change;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_model::full_update::{transform_market_change, MarketChange};
-use ctrlc;
 use deadpool_redis::redis::aio::MultiplexedConnection as PoolRedisConnection;
 // use deadpool_redis::redis::AsyncCommands;
 // use deadpool_redis::Runtime;
@@ -12,24 +11,21 @@ use dotenv::dotenv;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
 // use memcache::Client as MemcachedClient;
-use redis::aio::MultiplexedConnection;
-use redis::streams::{StreamId, StreamReadReply};
+use redis::streams::{StreamReadReply};
 use redis::{Client as RedisClient, Commands};
 use redis_publisher::RedisPublisher;
 use std::env;
-use std::process::exit;
 use std::sync::Arc;
 use tokio::sync::{Mutex, Notify};
-use tokio::task::JoinHandle;
 pub mod redis_publisher;
 use bf_common_utils::retrieve_market_change::{
-    retrieve_market_change, retrieve_market_change_pooled,
+    retrieve_market_change_pooled,
 };
 use local_cache::LocalCache;
 // use sync_cache_to_memcached::sync_cache_to_memcached;
 use deadpool_redis::{
-    redis::{cmd, AsyncCommands, FromRedisValue},
-    Config as RedisConfig, Connection, Pool, PoolConfig, Runtime,
+    redis::{AsyncCommands},
+    Config as RedisConfig, PoolConfig, Runtime,
 };
 use tokio::time::{sleep, Duration as TokioDuration};
 
@@ -82,7 +78,7 @@ async fn main() {
         &stream_key,
         redis_be,
         redis_fe,
-        local_cache,
+        // local_cache,
         n_shards,
         shard,
     )
@@ -98,7 +94,7 @@ async fn read_from_stream(
     stream_key: &str,
     redis_be: RedisClient,
     redis_fe: RedisClient,
-    local_cache: Arc<Mutex<LocalCache>>,
+    // local_cache: Arc<Mutex<LocalCache>>,
     n_shards: usize,
     shard: usize,
 ) {
@@ -140,7 +136,7 @@ async fn read_from_stream(
     let redis_fe_con = Arc::new(Mutex::new(con_fe));
     let redis_publisher = RedisPublisher::new(redis_fe_con, redis_fe, n_shards, shard);
 
-    let mut last_id = "0".to_string();
+    let last_id = "0".to_string();
 
     println!("Reading from Stream {}", &stream_key);
 
@@ -167,7 +163,7 @@ async fn read_from_stream(
                                 if let Ok(market_change) =
                                     serde_json::from_str::<MarketChange>(json_str)
                                 {
-                                    let local_cache = local_cache.clone();
+                                    // let local_cache = local_cache.clone();
                                     let redis_publisher = redis_publisher.clone();
                                     match redis_pool.get().await {
                                         Ok(mut conn) => {
@@ -175,7 +171,7 @@ async fn read_from_stream(
                                                 process_mc(
                                                     market_change,
                                                     &mut conn,
-                                                    local_cache,
+                                                    // local_cache,
                                                     redis_publisher,
                                                     n_shards,
                                                 )
@@ -279,11 +275,11 @@ async fn read_from_stream(
 async fn process_mc(
     market_change: MarketChange,
     con_be: &mut PoolRedisConnection,
-    local_cache: Arc<Mutex<LocalCache>>,
+    // local_cache: Arc<Mutex<LocalCache>>,
     redis_publisher: RedisPublisher,
     n_shards: usize,
 ) {
-    let mut cache = local_cache.lock().await;
+    // let cache = local_cache.lock().await;
     let ref_id = format!("bf_{}", market_change.market_id);
     // println!("market_id {}{:?}", ref_id, market_change.img);
     if market_change.img.is_none() == false && market_change.img.unwrap() == true {
@@ -310,11 +306,12 @@ async fn process_mc(
         return;
     }
     // Incremental Update
-    let mut snapshot = cache.get(&ref_id);
-    let mut external_cached_obj = None;
-    if snapshot.is_none() {
-        external_cached_obj = match retrieve_market_change_pooled(con_be, &ref_id, n_shards).await {
-            Some(mc) => Some(mc),
+    // let mut snapshot = cache.get(&ref_id);
+    // // let mut external_cached_obj = None;
+    // if snapshot.is_none() {
+        // external_cached_obj = 
+    let mut mc = match retrieve_market_change_pooled(con_be, &ref_id, n_shards).await {
+            Some(mc) => mc,
             None => {
                 println!("TODO: Market Not Found {}", ref_id);
                 // eprintln!("Error retrieving market cache: {:?}", ;
@@ -322,16 +319,16 @@ async fn process_mc(
             }
         };
         // external_cached_obj = retrieve_market_change(redis_con, &ref_id).await.unwrap();
-        if external_cached_obj.is_none() {
-            //This should never happen
-            println!("TODO: Market Not Found {}", ref_id);
-            return;
-        }
-        if let Some(ref external_cached_obj) = external_cached_obj {
-            snapshot = Some(external_cached_obj);
-        }
-    }
-    let mut mc = snapshot.unwrap().clone();
+        // if external_cached_obj.is_none() {
+        //     //This should never happen
+        //     println!("TODO: Market Not Found {}", ref_id);
+        //     return;
+        // }
+        // if let Some(ref external_cached_obj) = external_cached_obj {
+        //     snapshot = Some(external_cached_obj);
+        // }
+    // }
+    // let mut mc = snapshot.unwrap().clone();
     if merge_market_change(&mut mc, &market_change) {
         let mc_clone = mc.clone();
         //cache.insert(ref_id.clone(), mc); 
