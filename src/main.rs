@@ -302,7 +302,7 @@ async fn process_mc(
         // let f_output = format!("{}", output);
         println!("Full {}", ref_id);
         // println!("FullRaw {}", obj);
-        redis_publisher.publish(ref_id.clone(), output).await;
+        redis_publisher.publish(ref_id.clone(), output.to_string()).await;
         return;
     }
     // Incremental Update
@@ -338,7 +338,7 @@ async fn process_mc(
         // let _ = con_be
         //     .hset::<std::string::String, &std::string::String, std::string::String, String>(redis_hash_key, &ref_id, serialized)
         //     .await;
-        redis_publisher.publish(ref_id.clone(), output).await;
+        redis_publisher.publish(ref_id.clone(), output.to_string()).await;
 
         // let serialized = format!("{}", mc);
         // let mut redis_con_clone = con_be.clone();
