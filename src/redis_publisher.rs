@@ -25,7 +25,7 @@ impl RedisPublisher {
         n_shards: usize,
         shard: usize,
     ) -> Self {
-        let (sender, receiver) = mpsc::channel(100);
+        let (sender, receiver) = mpsc::unbounded_channel();
         let subscribed_market_ids = Arc::new(DashSet::new());
         let publisher = RedisPublisher {
             con_fe,
