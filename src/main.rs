@@ -330,8 +330,8 @@ async fn process_mc(
         let mc_clone = mc.clone();
         //cache.insert(ref_id.clone(), mc); 
         let redis_hash_key = get_shard_hash(&ref_id, n_shards);
-        let serialized = format!("{}", mc_clone);
         let output = transform_market_change(&mc_clone);
+        let serialized = format!("{}", mc_clone);
         // let _ = con_be
         //     .hset::<std::string::String, &std::string::String, std::string::String, String>(redis_hash_key, &ref_id, serialized)
         //     .await;
