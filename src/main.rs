@@ -4,7 +4,6 @@ pub mod sync_cache_to_redis;
 use bf_common_utils::merge_market_change::merge_market_change;
 use bf_common_utils::shard_key::{get_shard_hash, get_shard_stream_for};
 use bf_model::full_update::{transform_market_change, MarketChange};
-use deadpool_redis::redis::aio::MultiplexedConnection as PoolRedisConnection;
 // use deadpool_redis::redis::AsyncCommands;
 // use deadpool_redis::Runtime;
 use dotenv::dotenv;
@@ -18,9 +17,7 @@ use std::env;
 use std::sync::Arc;
 use tokio::sync::{Mutex, Notify};
 pub mod redis_publisher;
-use bf_common_utils::retrieve_market_change::{
-    retrieve_market_change_pooled,
-};
+use bf_common_utils::retrieve_market_change::retrieve_market_change_pooled;
 use local_cache::LocalCache;
 // use sync_cache_to_memcached::sync_cache_to_memcached;
 use deadpool_redis::{
@@ -274,7 +271,7 @@ async fn read_from_stream(
 
 async fn process_mc(
     market_change: MarketChange,
-    con_be: &mut PoolRedisConnection,
+    con_be: &mut deadpool_redis::Connection,
     // local_cache: Arc<Mutex<LocalCache>>,
     redis_publisher: RedisPublisher,
     n_shards: usize,
@@ -288,6 +285,7 @@ async fn process_mc(
         // cache.insert(ref_id.clone(), market_change.clone());
         // Store it in Redis
         let redis_hash_key = get_shard_hash(&ref_id, n_shards);
+        let output = transform_market_change(&market_change);
         let serialized = format!("{}", market_change);
         // let _: redis::RedisResult<()> = con_be.hset(redis_hash_key, &ref_id, serialized);
         let _ = con_be
@@ -298,7 +296,6 @@ async fn process_mc(
             //     err
             // }
             ;
-        let output = transform_market_change(&market_change);
         // let f_output = format!("{}", output);
         println!("Full {}", ref_id);
         // println!("FullRaw {}", obj);
@@ -369,6 +366,7 @@ async fn subscribe_to_redis_topics(
     let mut attempt = 0;
     loop {
         attempt += 1;
+        // Use async connection for pubsub
         match redis_client.get_async_connection().await {
             Ok(con) => {
                 let mut pubsub = con.into_pubsub();
